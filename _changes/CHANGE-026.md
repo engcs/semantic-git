@@ -1,5 +1,5 @@
 change: CHANGE-026
-status: APPROVED
+status: IN_PROGRESS
 approved_semantic_commit: 1768aa041b7fc8e22bd996f82c44b1debd832269
 approval_scope:
   - _changes/CHANGE-026.md

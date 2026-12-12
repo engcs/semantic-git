@@ -1,5 +1,8 @@
 change: CHANGE-026
-status: DRAFT
+status: APPROVED
+approved_semantic_commit: 1768aa041b7fc8e22bd996f82c44b1debd832269
+approval_scope:
+  - _changes/CHANGE-026.md
 base_commit: 73facacc2dd4ff848507e2899bfb76aacc616f55
 reason: Ajudar leitores de fora do domínio a entender e aplicar regras descritas em português técnico, preservando identidade e rastreabilidade.
 namespace: root
@@ -53,3 +56,7 @@ A proposta é uma convenção de redação em português do Brasil. Aproveita pr
 Controlador root. A base é a main local indicada em base_commit. A identidade estava livre no namespace, no histórico recuperável e nas referências Git verificadas. A CHANGE-018 já disciplina o resumo humano de uma CHANGE. A CHANGE-015 disciplina a apresentação visual do PDF. O validador existente já lê os documentos usando UTF-8 com tolerância a BOM. O trabalho proposto aproveita essas capacidades.
 
 Estado DRAFT. A solicitação autoriza preparar a proposta. A próxima etapa dependente de autorização é implementar o Semantic Diff aprovado em SEMANTIC_GIT.md, AGENTS.md e nos testes pertinentes.
+
+## Aprovação
+
+O responsável aprovou e autorizou explicitamente a implementação de root:CHANGE-026 no commit 1768aa0.

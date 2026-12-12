@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 
@@ -157,11 +157,15 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None, git_ref=None
             if compiled:
                 try:
                     from _internal.structural_sql import extract_sql
-                    extract_sql(g,k,compiled,dialect,artifact,original)
+                    fragment = Graph({})
+                    extract_sql(fragment,k,compiled,dialect,artifact,original)
                     status='PARSED_PARTIAL_LINEAGE'
                 except Exception as exc:
-                    # A failed extraction may have partial nodes: never claim completeness.
+                    # Publish SQL observations only after the entire artifact is extracted.
                     status='PARSE_OR_EXTRACTION_ERROR'; g.coverage[k]={'id':k,'status':status,'diagnostic':str(exc)[:500],'source_check':source_check}; continue
+                g.nodes.update(fragment.nodes)
+                g.edges.update(fragment.edges)
+                g.evidence.update(fragment.evidence)
             else: status='NO_COMPILED_SQL'
         g.coverage[k]={'id':k,'status':status,'source_check':source_check}
     for a,b,c in sorted(set(links)):

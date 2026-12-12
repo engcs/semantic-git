@@ -117,6 +117,19 @@ class StructuralGraphTest(unittest.TestCase):
         except ImportError: self.skipTest('SQLGlot unavailable')
         g=manifest_graph(self.fixture('with b as (select 1 as x) select b.x + 1 as y from b'),sql=True)
         self.assertTrue(any(n['kind']=='projection' for n in g['nodes']));self.assertTrue(any(e['kind']=='column_derivation' and e['resolution']=='resolved' for e in g['edges']));self.assertFalse(any(c['status']=='PARSE_OR_EXTRACTION_ERROR' for c in g['coverage']))
+    def test_sqlglot_rejects_opaque_and_invalid_sql(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        for sql in ('select 1; CALL proc()', 'select 1; select ('):
+            with self.subTest(sql=sql):
+                graph = manifest_graph(self.fixture(sql), sql=True)
+                record = next(row for row in graph['coverage'] if row['id'] == self.a)
+                self.assertEqual(record['status'], 'PARSE_OR_EXTRACTION_ERROR')
+                self.assertTrue(record['diagnostic'])
+                self.assertFalse(any(node['id'].startswith(self.a + '::') for node in graph['nodes']))
+
     def test_html_escapes_source(self):
         from _internal.structural_view import render
         result=render({'nodes':[{'kind':'model','id':'a','properties':{'name':'</script><script>alert(1)</script>'}}],'edges':[]})

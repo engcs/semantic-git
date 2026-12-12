@@ -19,8 +19,12 @@ def extract_sql(g, model, sql, dialect, artifact, original):
             parts.append(str(e.arg_key)+('['+str(e.index)+']' if e.index is not None else ''))
             e=e.parent
         return '/'.join(reversed(parts)) or 'root'
-    for number,statement in enumerate(parse(sql,read=dialect)):
-        if statement is None: continue
+    statements = [(index, statement) for index, statement in enumerate(parse(sql, read=dialect))
+                  if statement is not None and not isinstance(statement, exp.Semicolon)]
+    if not statements or any(next(statement.find_all(exp.Command), None) is not None
+                             for _, statement in statements):
+        raise ValueError('compiled SQL has no supported AST or contains an opaque command')
+    for number, statement in statements:
         prefix=f'{model}::stmt:{number}'
         def make(key,kind,e,parent,properties=None):
             loc=f'{number}/{path(e)}'; p=proof(loc,e)

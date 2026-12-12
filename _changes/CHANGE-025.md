@@ -211,3 +211,10 @@ O delta aprovado permanece intacto. Estado IN_PROGRESS; não há autorização d
 Os três arquivos Python da segunda etapa e o renderizador foram conferidos por hash Git entre o conteúdo testado localmente e os blobs enviados. Os dados e HTMLs do piloto permanecem locais. A identificação Git comprova as fontes efetivamente conferidas, não a proveniência da geração do manifest ou do compilado. Não houve execução Snowflake.
 
 Próximo gate no Work: instalar/pinar SQLGlot no ambiente isolado; executar todos os testes (inclusive o teste hoje pulado) e regressão integral do Semantic Git; automatizar a extração das operações e lineage, tratar wildcard/macros e fallback conservador, completar correspondência/normalização por AST, confrontar o piloto manual com extração independente e executar benchmark A/B. Não declarar RECONCILED enquanto faltarem os critérios de aceitação. Atualização incremental não foi incluída nesta rodada; eventual expansão material exige revisão do contrato.
+
+## Reprodução independente — G0 e G1
+
+- G0 verificou a branch em `aaec94c`, a main na base declarada `26cb4fd`, a aprovação em `7676f87` e a transição em `0cbb13c`. A comparação do arquivo aprovado mostrou somente metadados de estado/aprovação e evidências acrescentadas. A autorização de implementação foi reafirmada no handover.
+- Baseline Python 3.12.14 em checkout dedicado: 21 de 22 testes de grafo e 62 de 63 testes totais aprovados, ambos com o mesmo skip por dependência ausente. `capabilities --json` executou e `validate --json` retornou PASS.
+- G0 permanece em REVIEW para o corpus externo. O checkout e os diretórios de arquivos da sessão não continham `DBT_PROD.zip` ou seu manifest. A origem e os resultados do piloto permanecem evidência histórica.
+- G1 passou com SQLGlot 28.10.1 instalado via uv em ambiente isolado. O adaptador anterior tratava o fallback do parser para comando opaco como extração parcial bem-sucedida. A regressão cobre comando opaco e erro de sintaxe em SQL com múltiplas instruções; ambos são diagnosticados e descartam o fragmento SQL inteiro. A suíte integral executou 64 testes, todos aprovados.

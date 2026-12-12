@@ -8,7 +8,7 @@ Git identifica a origem física. O grafo local torna dependências e expressões
 
 ## Uso
 
-Python 3.10+; somente biblioteca padrão para manifest. Extração SQL experimental requer SQLGlot (instalar em ambiente isolado: python -m pip install sqlglot). O build não executa dbt, não conecta à engine, não interpreta Jinja e não envia dados à rede. Usar manifest v12 já gerado.
+Python 3.10+; somente biblioteca padrão para manifest. Extração SQL experimental requer SQLGlot (instalar em ambiente isolado: uv pip install --python /caminho/venv/bin/python sqlglot==28.10.1). O build não executa dbt, não conecta à engine, não interpreta Jinja e não envia dados à rede. Usar manifest v12 já gerado.
 
     python _scripts/semantic_git.py graph build --manifest /caminho/target/manifest.json --select exec_prog
     python _scripts/semantic_git.py graph validate SNAPSHOT_ID
@@ -29,7 +29,7 @@ Os IDs são obtidos no export, não inventados. Os papéis devem ser explicitame
 
 - SQLite transacional, snapshots independentes, JSON canônico e fingerprint; relações com endpoints e evidência, stubs externos, travessia com limites.
 - Adaptador manifest: resources e depends_on, comparação com parent_map, relações tipadas, cobertura por recurso. O build por nome seleciona raízes e expande dependências declaradas; não descobre SQL hardcoded não declarado.
-- Adaptador SQLGlot opcional: AST de SQL compilado, escopos, CTEs, projeções, CASE, agregações, janelas, joins e filtros. Resolução de colunas é conservadora e parcial; referências não resolvidas são registradas. Não há expansão completa de SELECT *, lineage entre modelos ou correspondência AST sofisticada. SQLGlot ainda precisa ser validado em ambiente com a dependência.
+- Adaptador SQLGlot opcional: AST de SQL compilado, escopos, CTEs, projeções, CASE, agregações, janelas, joins e filtros. Resolução de colunas é conservadora e parcial; referências não resolvidas são registradas. Não há expansão completa de SELECT *, lineage entre modelos ou correspondência AST sofisticada. A versão 28.10.1 foi validada com fixtures. Erros de parsing ou comandos opacos são registrados na cobertura e descartam as observações SQL parciais daquele recurso.
 - HTML standalone, seleção de visão, busca e inspeção. Projeção de visualização tem limite explícito. Não publicar HTML que contenha fontes reais.
 - Proveniência v0.3.0: hash do manifest, verificação opcional de fontes brutas contra commit Git, aceitando apenas equivalência CRLF/LF no vínculo Git. O hash bruto do arquivo e o hash do blob permanecem distintos. O vínculo abrange as fontes efetivamente verificadas, não certifica o manifest ou o SQL compilado.
 - Regeneração: validate com --manifest reconstrói usando o escopo e as opções registradas e exige igualdade canônica. Sem esse argumento, verifica a integridade persistida. Para snapshot vinculado a Git, informe --project-dir. Snapshots produzidos com versões incompatíveis de extrator precisam ser reconstruídos; não force comparações. Projeções antigas também devem ser regeneradas.

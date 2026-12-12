@@ -325,7 +325,16 @@ def variant_diff(a,b):
         ak=set(ap)-{left}; bk=set(bp)-{right}
         shared=[k for k in sorted(ak&bk) if an[k]!=bn[k]]
         dependency_delta={'before_only':sorted(ak-bk),'after_only':sorted(bk-ak),'shared_modified':shared}
-        roles.append({'role':r,'before':an[left],'after':bn[right],'status':'UNCHANGED' if an[left]['structural_hash']==bn[right]['structural_hash'] else 'MODIFIED','dependency_delta':dependency_delta,'potential_dependency_change':any(dependency_delta.values())})
+        before, after = an[left], bn[right]
+        expressions = [node['properties'].get('expression') for node in (before, after)]
+        if before['kind'] == after['kind'] == 'projection' and all(isinstance(x, str) for x in expressions):
+            unchanged = expressions[0] == expressions[1]
+        else:
+            unchanged = before['structural_hash'] == after['structural_hash']
+        roles.append({'role': r, 'before': before, 'after': after,
+                      'status': 'UNCHANGED' if unchanged else 'MODIFIED',
+                      'dependency_delta': dependency_delta,
+                      'potential_dependency_change': any(dependency_delta.values())})
     return {'before':a,'after':b,'roles':roles,'claim':'explicit role alignment; direct expression and dependency changes are distinct; no equivalence assertion'}
 
 

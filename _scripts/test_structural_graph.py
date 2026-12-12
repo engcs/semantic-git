@@ -236,6 +236,16 @@ class StructuralGraphTest(unittest.TestCase):
         (models / 'a.sql').write_text("select 1")
         self.assertRaises(ValueError, regenerate, graph, None, self.root)
 
+    def test_variant_projection_alias_does_not_change_expression(self):
+        graph = Graph({'project_key': 'p'})
+        proof = {'path': 'fixture.sql', 'locator': 'line 1', 'source_kind': 'fixture'}
+        for name in ('v1', 'v2'):
+            graph.node(name, 'projection', {'expression': 'x + 1', 'alias': name}, proof)
+        snapshot = graph.payload()
+        before = variant(snapshot, {'numerator': 'v1'}, 'V1')
+        after = variant(snapshot, {'numerator': 'v2'}, 'V2')
+        self.assertEqual(variant_diff(before, after)['roles'][0]['status'], 'UNCHANGED')
+
     def test_html_escapes_source(self):
         from _internal.structural_view import render
         result=render({'nodes':[{'kind':'model','id':'a','properties':{'name':'</script><script>alert(1)</script>'}}],'edges':[]})

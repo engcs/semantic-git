@@ -18,13 +18,13 @@ class StructuralGraphTest(unittest.TestCase):
         if broken: m['nodes'][self.a]['depends_on']['nodes'].append('source.p.absent')
         p=self.root/'manifest.json';p.write_text(json.dumps(m));return p
     def test_roundtrip_determinism(self):
-        p=self.fixture();g=manifest_graph(p);self.assertEqual(g,manifest_graph(p));s=Store(self.root/'g.db');s.save(g);s.save(g);self.assertEqual(g,s.load(g['snapshot_id']))
+        p=self.fixture();g=manifest_graph(p);self.assertEqual(g,manifest_graph(p));s=Store(self.root/'g.db');self.addCleanup(s.close);s.save(g);s.save(g);self.assertEqual(g,s.load(g['snapshot_id']))
     def test_diff_and_impact(self):
         x=manifest_graph(self.fixture());y=manifest_graph(self.fixture('select 2 as x'));d=compare(x,y)
         self.assertEqual({n['id']:n['status'] for n in d['nodes']}[self.a],'MODIFIED');self.assertEqual(query(y,[self.a],'downstream')['paths'][self.b],[self.a,self.b])
         self.assertEqual(query(y,[self.a],'downstream',depth=0)['frontier'],[self.b]);self.assertTrue(query(y,[self.a],'downstream',limit=1)['truncated'])
     def test_snapshot_isolation(self):
-        a=manifest_graph(self.fixture());b=manifest_graph(self.fixture('select 2 as x'));s=Store(self.root/'g.db');s.save(a);s.save(b);self.assertEqual(a,s.load(a['snapshot_id']));self.assertEqual(b,s.load(b['snapshot_id']))
+        a=manifest_graph(self.fixture());b=manifest_graph(self.fixture('select 2 as x'));s=Store(self.root/'g.db');self.addCleanup(s.close);s.save(a);s.save(b);self.assertEqual(a,s.load(a['snapshot_id']));self.assertEqual(b,s.load(b['snapshot_id']))
     def test_external_stub(self):
         g=manifest_graph(self.fixture(broken=True));self.assertTrue(any(n['kind']=='external' for n in g['nodes']));self.assertTrue(any(e['resolution']=='unresolved' for e in g['edges']))
     def test_source_normalization_and_mismatch(self):
@@ -74,6 +74,44 @@ class StructuralGraphTest(unittest.TestCase):
     def test_projection_tamper(self):
         p=manifest_graph(self.fixture());a=variant(p,{'root':self.a},'V1');b=copy.deepcopy(a);b['nodes'][0]['properties']['name']='invented'
         self.assertRaises(ValueError,variant_diff,a,b)
+    def test_scope_exit_is_not_removal(self):
+        p=self.fixture();a=manifest_graph(p,[self.b]);m=json.loads(p.read_text());m['nodes'][self.b]['depends_on']['nodes']=[];p.write_text(json.dumps(m));b=manifest_graph(p,[self.b])
+        row=next(x for x in compare(a,b)['nodes'] if x['id']==self.a)
+        self.assertEqual((row['status'],row['reason']),('UNRESOLVED','RESOURCE_PRESENT_OUTSIDE_SCOPE'))
+    def test_unresolved_boundary_and_relation_filter(self):
+        p=manifest_graph(self.fixture(broken=True));q=query(p,[self.a],'upstream',kinds={'feeds'})
+        self.assertEqual(q['kinds'],['feeds']);self.assertEqual(len(q['unresolved_boundary']),1);self.assertEqual(len(q['boundary_evidence']),1)
+        self.assertNotIn('source.p.absent',q['paths']);self.assertRaises(ValueError,query,p,[self.a],kinds={'contains'})
+    def test_projection_source_rejects_resealed_forgery(self):
+        from _internal.structural_quality import seal_projection, validate_projection_source
+        p=manifest_graph(self.fixture());a=variant(p,{'root':self.a},'V1');self.assertEqual(validate_projection_source(a,p),a)
+        b=copy.deepcopy(a);b.pop('projection_hash');b['nodes'][0]['properties']['name']='invented';b=seal_projection(b)
+        self.assertRaises(ValueError,validate_projection_source,b,p)
+    def test_variant_dependency_change_without_direct_expression_change(self):
+        a=manifest_graph(self.fixture());b=manifest_graph(self.fixture('select 2 as x'))
+        v1=variant(a,{'result':self.b},'V1');v2=variant(b,{'result':self.b},'V2');r=variant_diff(v1,v2)['roles'][0]
+        self.assertEqual(r['status'],'UNCHANGED');self.assertTrue(r['potential_dependency_change']);self.assertEqual(r['dependency_delta']['shared_modified'],[self.a])
+    def test_resealed_snapshot_invalid_node_fingerprint(self):
+        g=manifest_graph(self.fixture());g['nodes'][0]['properties']['name']='invented';g['snapshot_id']=digest({k:v for k,v in g.items() if k!='snapshot_id'});self.assertRaises(ValueError,validate,g)
+    def test_sqlite_index_corruption(self):
+        g=manifest_graph(self.fixture());s=Store(self.root/'g.db');self.addCleanup(s.close);s.save(g);s.db.execute('UPDATE edges SET src=dst WHERE snapshot_id=?',(g['snapshot_id'],));self.assertRaises(ValueError,s.load,g['snapshot_id'])
+    def test_graph_command_roundtrip(self):
+        import argparse, contextlib, io
+        from _internal.structural_graph import add_parser, run
+        parser=argparse.ArgumentParser();add_parser(parser.add_subparsers(dest='area',required=True))
+        def execute(*args):
+            buf=io.StringIO()
+            with contextlib.redirect_stdout(buf): self.assertEqual(run(parser.parse_args(['graph',*args]),self.root),0)
+            return json.loads(buf.getvalue()) if buf.getvalue() else None
+        manifest=self.fixture();a=execute('build','--manifest',str(manifest))['snapshot_id']
+        self.assertEqual(execute('validate',a,'--manifest',str(manifest))['status'],'REGENERATED_IDENTICAL')
+        v1=execute('variant',a,'--label','V1','--anchor','result='+self.b)
+        self.fixture('select 2 as x');b=execute('build','--manifest',str(manifest))['snapshot_id']
+        v2=execute('variant',b,'--label','V2','--anchor','result='+self.b)
+        p1=self.root/'v1.json';p2=self.root/'v2.json';p1.write_text(json.dumps(v1));p2.write_text(json.dumps(v2))
+        self.assertTrue(execute('variant-diff',str(p1),str(p2))['roles'][0]['potential_dependency_change'])
+        self.assertEqual(execute('impact',a,self.a,'--kind','feeds')['paths'][self.b],[self.a,self.b])
+        self.assertRaises(ValueError,execute,'validate',a,'--manifest',str(manifest))
     def test_sqlglot_optional(self):
         try: import sqlglot
         except ImportError: self.skipTest('SQLGlot unavailable')

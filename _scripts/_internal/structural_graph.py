@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.2.0'
+VERSION = '0.3.0'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 
@@ -68,6 +68,13 @@ def validate(p):
         ids = [x['id'] for x in p[key]]
         if len(ids) != len(set(ids)) or ids != sorted(ids):
             raise ValueError('duplicate or unsorted ' + key)
+    for item in p['nodes']:
+        if item['structural_hash'] != digest([item['kind'],item['properties']]):
+            raise ValueError('node structural fingerprint mismatch')
+    for kind in ('edges','evidence'):
+        for item in p[kind]:
+            if item['id'] != digest({k:v for k,v in item.items() if k!='id'}):
+                raise ValueError(kind+' identity mismatch')
     n = {x['id'] for x in p['nodes']}; e = {x['id'] for x in p['edges']}
     if any(x['src'] not in n or x['dst'] not in n for x in p['edges']):
         raise ValueError('orphan edge')
@@ -129,6 +136,7 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None, git_ref=None
         import sqlglot
         parser_version=sqlglot.__version__
     g=Graph({'schema_version':1,'extractor_version':VERSION,'artifact_sha256':artifact,'project_key':meta.get('project_name'),'manifest_schema':schema,'dbt_version':meta.get('dbt_version'),'dialect':dialect,'source_identity':'manifest_artifact','selectors':sorted(set(selectors)),'sqlglot_version':parser_version})
+    g.metadata.update({'resource_inventory':sorted(resources),'scope_roots':roots})
     for k in sorted(scoped):
         v=resources.get(k); loc={'source_kind':'manifest','path':'manifest.json','input_hash':artifact,'locator':k,'extractor':'dbt_manifest'}
         if v is None:
@@ -186,6 +194,12 @@ class Store:
         CREATE INDEX IF NOT EXISTS edges_src ON edges(snapshot_id,src); CREATE INDEX IF NOT EXISTS edges_dst ON edges(snapshot_id,dst);
         CREATE TABLE IF NOT EXISTS evidence(snapshot_id TEXT,id TEXT,data TEXT NOT NULL,PRIMARY KEY(snapshot_id,id),FOREIGN KEY(snapshot_id) REFERENCES snapshots(id));
         CREATE TABLE IF NOT EXISTS coverage(snapshot_id TEXT,id TEXT,data TEXT NOT NULL,PRIMARY KEY(snapshot_id,id),FOREIGN KEY(snapshot_id) REFERENCES snapshots(id));''')
+    def close(self):
+        self.db.close()
+    def __enter__(self):
+        return self
+    def __exit__(self,*exc):
+        self.close()
     def save(self,p):
         validate(p); sid=p['snapshot_id']
         with self.db:
@@ -203,7 +217,14 @@ class Store:
         if row is None: raise ValueError('unknown snapshot')
         p={'snapshot_id':sid,'metadata':json.loads(row[0])}
         for table in ('nodes','edges','evidence','coverage'):
-            p[table]=[json.loads(r[0]) for r in self.db.execute(f'SELECT data FROM {table} WHERE snapshot_id=? ORDER BY id',(sid,))]
+            rows=self.db.execute(f'SELECT id,data FROM {table} WHERE snapshot_id=? ORDER BY id',(sid,))
+            p[table]=[]
+            for key,data in rows:
+                item=json.loads(data)
+                if item['id']!=key: raise ValueError('stored row identity mismatch')
+                p[table].append(item)
+        indexed={r[0]:(r[1],r[2]) for r in self.db.execute('SELECT id,src,dst FROM edges WHERE snapshot_id=?',(sid,))}
+        if any(indexed[e['id']]!=(e['src'],e['dst']) for e in p['edges']): raise ValueError('stored edge index mismatch')
         return validate(p)
 
 
@@ -218,29 +239,44 @@ def compare(a,b):
     def affected(item):
         ids=[item['id']] if 'kind' in item and 'src' not in item else [item['src'],item['dst']]
         return any(k==g or k.startswith(g+'::') for k in ids for g in gaps)
+    inventory_a=set(a['metadata'].get('resource_inventory',[])); inventory_b=set(b['metadata'].get('resource_inventory',[]))
+    scope_a={n['id'] for n in a['nodes']}; scope_b={n['id'] for n in b['nodes']}
+    def absence(item,other_inventory,other_scope,kind):
+        keys=[item['id']] if kind=='nodes' else [item['src'],item['dst']]
+        if any(k.split('::',1)[0] in other_inventory and k.split('::',1)[0] not in other_scope for k in keys):
+            return 'UNRESOLVED','RESOURCE_PRESENT_OUTSIDE_SCOPE'
+        if gaps: return 'UNRESOLVED','INCOMPLETE_EXTRACTION'
+        return None,None
     for kind in ('nodes','edges'):
         x={r['id']:r for r in a[kind]}; y={r['id']:r for r in b[kind]}; changes=[]
         for k in sorted(x.keys()|y.keys()):
             before=x.get(k); after=y.get(k)
-            if before is None: status='UNRESOLVED' if gaps else 'ADDED'
-            elif after is None: status='UNRESOLVED' if gaps else 'REMOVED'
+            reason=None
+            if before is None:
+                status,reason=absence(after,inventory_a,scope_a,kind); status=status or 'ADDED'
+            elif after is None:
+                status,reason=absence(before,inventory_b,scope_b,kind); status=status or 'REMOVED'
             elif before==after: status='UNRESOLVED' if affected(before) else 'UNCHANGED'
             elif kind=='nodes' and before['structural_hash']==after['structural_hash']: status='RAW_HASH_CHANGED' # not proof of cosmetic change
             else: status='MODIFIED'
-            changes.append({'id':k,'status':status,'before':before,'after':after})
+            changes.append({'id':k,'status':status,'reason':reason,'before':before,'after':after})
         out[kind]=changes
     # Missing/failed extraction prevents completeness claims.
     out.update({'before':a['snapshot_id'],'after':b['snapshot_id'],'coverage_before':a['coverage'],'coverage_after':b['coverage'],'evidence_before':a['evidence'],'evidence_after':b['evidence'],'claim':'structural observation only; absent nodes may be extraction gaps, not proven removal'})
     return out
 
 
-def query(p,roots,direction='upstream',depth=3,limit=100):
+def query(p,roots,direction='upstream',depth=3,limit=100,kinds=None):
+    kinds=set(FLOW if kinds is None else kinds)
+    if not kinds or not kinds<=FLOW: raise ValueError('invalid traversal relation types')
     known={n['id'] for n in p['nodes']}
     if not set(roots)<=known: raise ValueError('unknown root')
-    t=closure(roots,p['edges'],direction,depth=depth,limit=limit); keys=set(t['paths'])
+    t=closure(roots,p['edges'],direction,kinds=kinds,depth=depth,limit=limit); keys=set(t['paths'])
     nodes=[n for n in p['nodes'] if n['id'] in keys]; edges=[e for e in p['edges'] if e['src'] in keys and e['dst'] in keys]
     subjects={('node',n['id']) for n in nodes}|{('edge',e['id']) for e in edges}
-    return {'snapshot_id':p['snapshot_id'],'direction':direction,'nodes':nodes,'edges':edges,'evidence':[e for e in p['evidence'] if (e['subject_type'],e['subject_id']) in subjects],'coverage':[r for r in p['coverage'] if r['id'] in keys or any(k.startswith(r['id']+'::') for k in keys)],**t}
+    boundary=[e for e in p['edges'] if e['kind'] in kinds and (e['dst'] if direction=='upstream' else e['src']) in keys and e['resolution']=='unresolved']
+    boundary_ids={e['id'] for e in boundary}
+    return {'snapshot_id':p['snapshot_id'],'direction':direction,'kinds':sorted(kinds),'nodes':nodes,'edges':edges,'evidence':[e for e in p['evidence'] if (e['subject_type'],e['subject_id']) in subjects],'coverage':[r for r in p['coverage'] if r['id'] in keys or any(k.startswith(r['id']+'::') for k in keys)],'unresolved_boundary':boundary,'boundary_evidence':[e for e in p['evidence'] if e['subject_type']=='edge' and e['subject_id'] in boundary_ids],**t}
 
 
 def variant(p,anchors,label,depth=8,limit=150):
@@ -257,7 +293,15 @@ def variant_diff(a,b):
     if a.get('truncated') or b.get('truncated'): raise ValueError('variant projection truncated; expand scope')
     if set(a['anchors']) != set(b['anchors']): raise ValueError('roles differ; review alignment')
     an={n['id']:n for n in a['nodes']}; bn={n['id']:n for n in b['nodes']}
-    return {'before':a,'after':b,'roles':[{'role':r,'before':an[a['anchors'][r]],'after':bn[b['anchors'][r]],'status':'UNCHANGED' if an[a['anchors'][r]]['structural_hash']==bn[b['anchors'][r]]['structural_hash'] else 'MODIFIED'} for r in sorted(a['anchors'])],'claim':'explicit role alignment; no equivalence assertion'}
+    roles=[]
+    for r in sorted(a['anchors']):
+        left,right=a['anchors'][r],b['anchors'][r]
+        ap=closure([left],a['edges'],'upstream')['paths']; bp=closure([right],b['edges'],'upstream')['paths']
+        ak=set(ap)-{left}; bk=set(bp)-{right}
+        shared=[k for k in sorted(ak&bk) if an[k]!=bn[k]]
+        dependency_delta={'before_only':sorted(ak-bk),'after_only':sorted(bk-ak),'shared_modified':shared}
+        roles.append({'role':r,'before':an[left],'after':bn[right],'status':'UNCHANGED' if an[left]['structural_hash']==bn[right]['structural_hash'] else 'MODIFIED','dependency_delta':dependency_delta,'potential_dependency_change':any(dependency_delta.values())})
+    return {'before':a,'after':b,'roles':roles,'claim':'explicit role alignment; direct expression and dependency changes are distinct; no equivalence assertion'}
 
 
 def add_parser(top):
@@ -266,7 +310,7 @@ def add_parser(top):
     for name in ('validate','export','query','impact','variant'):
         p=ops.add_parser(name); p.add_argument('snapshot');
         if name in ('query','impact'):
-            p.add_argument('nodes',nargs='+'); p.add_argument('--depth',type=int,default=3); p.add_argument('--limit',type=int,default=100)
+            p.add_argument('nodes',nargs='+'); p.add_argument('--depth',type=int,default=3); p.add_argument('--limit',type=int,default=100); p.add_argument('--kind',action='append',choices=sorted(FLOW))
         if name=='variant': p.add_argument('--label',required=True); p.add_argument('--anchor',action='append',required=True)
         if name=='export': p.add_argument('--output'); p.add_argument('--html',action='store_true')
         if name=='validate': p.add_argument('--manifest'); p.add_argument('--project-dir')
@@ -275,11 +319,20 @@ def add_parser(top):
 
 
 def run(args,root):
-    path=Path(args.db); store=Store(path if path.is_absolute() else root/path)
+    path=Path(args.db)
+    with Store(path if path.is_absolute() else root/path) as store:
+        return run_with_store(args,store)
+
+
+def run_with_store(args,store):
     if args.operation=='build':
         p=manifest_graph(args.manifest,args.select,args.sql,args.project_dir,args.git_ref); store.save(p); result={'snapshot_id':p['snapshot_id'],'nodes':len(p['nodes']),'edges':len(p['edges']),'coverage':p['coverage']}
     elif args.operation=='diff': result=compare(store.load(args.before),store.load(args.after))
-    elif args.operation=='variant-diff': result=variant_diff(json.loads(Path(args.before).read_text()),json.loads(Path(args.after).read_text()))
+    elif args.operation=='variant-diff':
+        from _internal.structural_quality import validate_projection_source
+        a=json.loads(Path(args.before).read_text(encoding='utf-8-sig')); b=json.loads(Path(args.after).read_text(encoding='utf-8-sig'))
+        for v in (a,b): validate_projection_source(v,store.load(v['snapshot_id']))
+        result=variant_diff(a,b)
     else:
         p=store.load(args.snapshot)
         if args.operation=='validate':
@@ -292,7 +345,7 @@ def run(args,root):
             pairs=[x.split('=',1) for x in args.anchor]; anchors=dict(pairs)
             if len(anchors)!=len(pairs): raise ValueError('duplicate role')
             result=variant(p,anchors,args.label)
-        else: result=query(p,args.nodes,'downstream' if args.operation=='impact' else 'upstream',args.depth,args.limit)
+        else: result=query(p,args.nodes,'downstream' if args.operation=='impact' else 'upstream',args.depth,args.limit,args.kind)
     if getattr(args,'html',False):
         from _internal.structural_view import render
         data=render(result)

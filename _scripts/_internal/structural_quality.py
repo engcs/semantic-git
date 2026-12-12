@@ -77,3 +77,12 @@ def validate_projection(p):
 
 def coverage_gaps(p):
     return sorted(c['id'] for c in p['coverage'] if c.get('status') in {'PARSE_OR_EXTRACTION_ERROR','NO_COMPILED_SQL','UNRESOLVED_RESOURCE'} or c.get('parent_map_mismatch') or c.get('child_map_mismatch'))
+
+
+def validate_projection_source(p, snapshot):
+    """A self-hash detects corruption; regeneration from the store proves correspondence."""
+    from _internal.structural_graph import variant, validate
+    validate_projection(p); validate(snapshot)
+    if canonical(variant(snapshot,p['anchors'],p['variant_id'],p['depth'],p['limit'])) != canonical(p):
+        raise ValueError('projection does not match stored source snapshot')
+    return p

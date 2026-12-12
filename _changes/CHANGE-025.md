@@ -49,7 +49,7 @@ O grafo é uma projeção física derivada e regenerável, sem autoridade normat
 - **D-I** - Expor graph build, validate, query, diff, impact e export pela CLI canônica python _scripts/semantic_git.py, sem alterar comandos existentes. Seleção de contexto por raízes explícitas, direção, relações, profundidade e orçamento, com fronteiras e truncamento registrados. Atende R-F, R-H.
 - **D-J** - Entregar visualizador HTML standalone com dados JSON exportados, seleção de snapshot, overlay/side-by-side, filtros de status, busca, nó selecionável, caminhos de impacto e evidência; sem dependências remotas no MVP. Visualização é projeção fiel, não fonte de verdade. Atende R-I.
 - **D-K** - Manter separação entre Structural Diff (determinístico), comparação comportamental (investigação apoiada por evidência e witnesses) e Semantic Diff governado. Consumir graph sob demanda em semantic-reconstruction e semantic-conceptual-review; semantic-memory retém somente descobertas que satisfaçam seus critérios. Nenhuma escrita em R/D/O ou FINDINGS automaticamente. Atende R-F, R-H, R-I.
-- **D-L** - Adotar EXEC_PROG como primeiro experimento real, com V1 e V2 identificadas por evidência e não pela ordem de arquivos, branch ou datas. Baseline independente por versão, cenário de divergência e teste cego com e sem grafo. Sem acesso à engine, resultados executados em fixture não comprovam paridade de Snowflake. Atende R-J.
+- **D-L** - Adotar EXEC_PROG como primeiro experimento real, com V1 e V2 identificadas por evidência e não pela ordem de arquivos, branch ou datas. Permitir comparar variantes comportamentais coexistentes no mesmo snapshot físico, por projeções versionadas com identidade própria e escopo de raízes, operações e colunas; compartilhar somente dependências comprovadamente comuns. Baseline independente por variante, cenário de divergência e teste cego com e sem grafo. Sem acesso à engine, resultados executados em fixture não comprovam paridade de Snowflake. Atende R-J.
 
 ### OPERATIONS
 
@@ -64,7 +64,7 @@ O grafo é uma projeção física derivada e regenerável, sem autoridade normat
 - **O-G** - Implementar HTML offline sobre o export, exibindo legenda, versões físicas e semânticas quando conhecidas, diferenças, evidências e impactos. Renderizar apenas o recorte solicitado; agrupar sem apagar silenciosamente elementos; testar busca, seleção e fidelidade dos números.
 - **O-H** - Após aprovação e autorização de implementação, atualizar SEMANTIC_GIT.md para normatizar a capacidade e seus limites, AGENTS.md para uso sob demanda, README.md/capabilities para interface pública, docs/STRUCTURAL_GRAPH.md para guia explicativo, skills pertinentes, .gitignore e testes. Não alterar CHANGEs arquivadas. ADRs propostas neste documento serão consolidadas sem instituir uma segunda especificação normativa.
 - **O-I** - Criar fixtures com alterações controladas de filtro, JOIN, fórmula, dependência, remoção, alteração cosmética, rename ambíguo, macro não resolvida e consumidor indireto. Testar determinismo, correção do diff e impactos, isolamento, orçamento e falha explícita.
-- **O-J** - Inventariar o material fornecido do dbt, identificar o limite físico e semântico de V1/V2 do EXEC_PROG, construir snapshots separados, recuperar fechamento upstream e downstream com tipos de dependência, registrar coverage e evidências, comparar operações internas e produzir HTML real de análise. Se faltar uma versão, gerar diagnóstico e solicitar evidência mínima, não simular sua existência.
+- **O-J** - Inventariar o material fornecido do dbt, identificar o limite físico e semântico de V1/V2 do EXEC_PROG, construir snapshots físicos separados quando as fontes diferirem ou projeções isoladas quando as variantes coexistirem no mesmo snapshot físico, recuperar fechamento upstream e downstream com tipos de dependência, registrar coverage e evidências, comparar operações internas e produzir HTML real de análise. Se faltar uma versão, gerar diagnóstico e solicitar evidência mínima, não simular sua existência.
 - **O-K** - Validar comparação comportamental por casos representativos e de fronteira (população, temporalidade, status, exclusões, agregação, nulos, denominador zero e outros descobertos nas fontes), preservando o mesmo conjunto de inputs por versão. Usar engine original quando autorizado e disponível; senão separar análise estática de execução de fixtures.
 - **O-L** - Avaliar o ganho da investigação por experimento controlado: mesma pergunta, modelo, escopo e orçamento; grupo baseline com acesso ao código e grupo com grafo e fontes; versões isoladas, sessões independentes, referência construída de evidência e revisão humana. Medir cobertura de mudanças materiais, falsos positivos, evidências verificáveis, custo/tempo e clareza. Não usar resposta de referência como alvo oculto no fluxo de produção.
 
@@ -88,7 +88,7 @@ Modelo lógico mínimo:
 | evidence | snapshot_id + evidence_id, subject_type/id, path, locator, input_hash, extractor, source_kind |
 | coverage | snapshot_id + scope, candidates, processed, excluded, failed, unresolved, diagnostics |
 
-IDs e hashes são calculados sobre serialização canônica; propriedades incidentais (timestamp, path absoluto de execução) não entram no fingerprint estrutural. O hash estrutural não é prova matemática de equivalência. Relações externas usam stubs explícitos, nunca endpoints órfãos.
+IDs e hashes são calculados sobre serialização canônica; propriedades incidentais (timestamp, path absoluto de execução) não entram no fingerprint estrutural. O hash estrutural não é prova matemática de equivalência. Para variantes no mesmo snapshot físico, acrescentar uma projeção derivada identificada por snapshot_id + variant_id + selection_fingerprint, com anchors, nós/arestas selecionados, método, cobertura e evidências de correspondência. A relação entre duas variantes não implica que seus nós sejam o mesmo símbolo físico; o alinhamento comparativo precisa declarar papel equivalente, evidência e ambiguidades. O rótulo semântico de versão não deve ser inferido pela ferramenta. Relações externas usam stubs explícitos, nunca endpoints órfãos.
 
 ### ADR 03 — Adaptador dbt
 
@@ -96,7 +96,7 @@ Status: proposta. Preferir manifest associado ao snapshot. Quando ausente, permi
 
 ### ADR 04 — Comparação e identidade
 
-Status: proposta. Comparar dois snapshots completos e independentes no escopo definido. Primeiro match de IDs, depois comparação de propriedades e relações; fingerprints ignoram formatação apenas quando parser comprova a normalização. GumTree inspira correspondências de árvores; algoritmo completo fica para depois. Renames ou movimentos sem comprovação são candidatos, não MODIFY silencioso. Registrar efeito potencial por caminhos; mudanças em dados, configuração externa e comportamento dinâmico podem escapar da análise estática.
+Status: proposta. Comparar dois snapshots completos e independentes no escopo definido, ou duas projeções de variantes explicitamente delimitadas sobre um mesmo snapshot. A comparação por variante requer alinhamento de operações e dependências de coluna, preservando os IDs físicos e as evidências; comparar o manifest consigo mesmo não detecta essas divergências. Dependências compartilhadas não devem introduzir regras exclusivas de uma variante no recorte da outra. Primeiro match de IDs, depois comparação de propriedades e relações; fingerprints ignoram formatação apenas quando parser comprova a normalização. GumTree inspira correspondências de árvores; algoritmo completo fica para depois. Renames ou movimentos sem comprovação são candidatos, não MODIFY silencioso. Registrar efeito potencial por caminhos; mudanças em dados, configuração externa e comportamento dinâmico podem escapar da análise estática.
 
 ### ADR 05 — Explicação e UX
 
@@ -122,7 +122,7 @@ Status: proposta. Testes determinísticos antes de comparação por IA; execuç�
 
 Pergunta central: dadas V1 e V2, o que realmente mudou na forma de apuração do indicador e quais visões podem receber consequências? O sistema deve fornecer a matéria-prima verificável para responder, não declarar sozinho o significado de negócio.
 
-Entregáveis do experimento: inventário e mapa de versão com evidências; dois snapshots; relatório de cobertura; diff de operações e dependências; caminhos de impacto; HTML navegável; relatório de diferenças comportamentais com exemplos quando comprovados; lista de gaps; medição comparativa baseline versus grafo.
+Entregáveis do experimento: inventário e mapa de versão com evidências; dois snapshots físicos ou duas projeções de variantes isoladas com proveniência; relatório de cobertura; diff de operações e dependências; caminhos de impacto; HTML navegável; relatório de diferenças comportamentais com exemplos quando comprovados; lista de gaps; medição comparativa baseline versus grafo.
 
 ## TODO — implementação em etapas
 
@@ -144,7 +144,7 @@ Não iniciar estas etapas enquanto o CHANGE permanecer DRAFT. A análise de viab
 - Uma alteração de expressão sem mudança no DAG é detectada; alteração de dependência indireta afeta consumidores potenciais; ausência de parse não é rotulada UNCHANGED.
 - O grafo pode ser eliminado e regenerado, sem tocar R/D/O, FINDINGS ou fontes originais.
 - HTML mostra as mesmas diferenças e caminhos do JSON, permite acessar evidência de ambos os snapshots e opera offline.
-- No EXEC_PROG, origem de V1/V2 e fronteira de escopo verificadas; cobertura incompleta reportada; cada diferença material afirmada com evidência das versões ou ausência comprovada. Nenhum resultado de execução inventado.
+- No EXEC_PROG, origem de V1/V2 e fronteira de escopo verificadas; se coexistentes, demonstrar que um único grafo físico permite duas projeções distintas e que o diff entre elas detecta operações que o diff do DAG de modelos não detectaria; cobertura incompleta reportada; cada diferença material afirmada com evidência das versões ou ausência comprovada. Nenhum resultado de execução inventado.
 - Teste baseline versus grafo executado e relatado, sem promessa de ganho antecipado; revisão humana decide se melhora a compreensão.
 - CLI e testes existentes permanecem funcionais. Gates do protocolo preservados. Sem merge ou promoção automática.
 
@@ -163,3 +163,17 @@ Não iniciar estas etapas enquanto o CHANGE permanecer DRAFT. A análise de viab
 ## Estado e próximo gate
 
 DRAFT. Sem aprovação semântica ou autorização de implementação. AS-IS permanece intacto. Root é o namespace controlador da evolução do protocolo; MOP/EXEC_PROG é caso de uso, não mudança de regra de negócio do indicador. A CHANGE-022 existente está RECONCILED, não será alterada; o grafo não depende de nova alteração no compiled context, e eventual conflito de integração deverá ser verificado antes da implementação. Próximo gate: revisão humana deste contrato e preflight de autorização, após diagnóstico do caso real.
+
+## Revisão de viabilidade — diagnóstico do piloto (somente leitura)
+
+A inspeção local do arquivo de exemplo fornecido pelo responsável confirmou a presença de dois diretórios de projeto dbt, metadados de dependências, SQL compilado e histórico Git em um dos diretórios. O diretório de reestruturação não deve ser tomado automaticamente como V2. As variantes de cálculo V1, V2 e V3 coexistem na implementação do indicador: a comparação V1/V2 pretendida é entre regras de negócio implementadas em expressões distintas do mesmo modelo e posteriormente convertidas em linhas versionadas. Não é necessariamente uma comparação de commits.
+
+Consequência arquitetural: um diff de DAG de modelos, ainda que perfeitamente implementado, pode resultar vazio. O MVP precisa de granularidade de expressão/coluna, fechamento de dependências internas e projeções de variante sobre um snapshot físico comum, além do diff entre snapshots Git. Essa extensão não confere significado de negócio automático ao grafo. A correspondência por papel (por exemplo, componentes homólogos) deve ser explicitamente evidenciada e revisável.
+
+O recorte inicial de oito modelos identificados pelo nome do indicador no manifesto produziu, por travessia de parent_map/child_map, 35 recursos (29 modelos, 5 testes e 1 source) e 87 relações internas. Os 29 modelos upstream possuem SQL compilado e correspondência textual normalizada entre raw_code e arquivo do ZIP. Trata-se de cobertura preliminar do DAG declarado, não de todas as operações, macros, dependências externas, consumidores físicos ou dados históricos.
+
+Foi observada diferença material em condições de contribuição para os componentes do indicador. A validação deverá incluir condições de cancelamento e classificação de status, valores nulos, fronteiras de elegibilidade, expurgo compartilhado, agregação e publicação congelada versus cálculo vivo. Não se conclui equivalência ou diferença quantitativa real sem witnesses/execução apropriada. A documentação de exemplo pode conter comentários históricos desatualizados; predicados executáveis e proveniência de congelamento prevalecem como evidência física, com revisão conceitual posterior.
+
+Diagnóstico: viável para validar o grafo estrutural, projeções de variante, diff e caminhos de impacto localmente. A validação comportamental histórica completa é condicional à disponibilidade de dados ou fixtures representativas, ambiente autorizado e aderência da engine; o ZIP sozinho não garante resultados publicados. SQLGlot ainda não foi executado neste ambiente. Nenhum código, dado, SQL ou manifest do projeto externo foi incluído no repositório. Este diagnóstico não aprova o CHANGE nem inicia implementação.
+
+Próximo gate: revisão humana de root:CHANGE-025; aprovação semântica com âncora e autorização explícita de implementação segundo a seção 13.8.

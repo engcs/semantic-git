@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.5.1'
+VERSION = '0.5.2'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 

@@ -1,10 +1,10 @@
 """Optional adapter for compiled SQL and conservatively resolved column lineage."""
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 from sqlglot import Dialect, exp, parse, parse_one
-from sqlglot.errors import SqlglotError
+from sqlglot.errors import OptimizeError, SqlglotError
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
 
@@ -122,7 +122,18 @@ def extract_sql(graph, model, sql, dialect, artifact, original):
                 continue
 
             sources = {}
-            for _, (reference, source) in scope.selected_sources.items():
+            try:
+                references_in_scope = list(scope.selected_sources.values())
+            except OptimizeError:
+                names = Counter(name for name, _ in scope.references)
+                if not names.get('') or any(count > 1 for name, count in names.items() if name):
+                    raise
+                nested = {id(child.expression): child for child in scope.derived_table_scopes}
+                references_in_scope = [
+                    (reference, scope.sources.get(name) if name else nested.get(id(reference)))
+                    for name, reference in scope.references
+                ]
+            for reference, source in references_in_scope:
                 table_alias = reference.args.get('alias')
                 source_name = table_alias.this if table_alias else reference.this
                 if isinstance(reference.parent, exp.Subquery) and reference.parent.args.get('alias'):

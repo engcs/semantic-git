@@ -265,6 +265,19 @@ class StructuralGraphTest(unittest.TestCase):
         self.assertEqual(impacted[consumer['id']][-1], consumer['id'])
         self.assertTrue(impacted[consumer['id']][0].endswith('::projection:x:0'))
 
+    def test_snowflake_anonymous_sources_are_conservatively_extracted(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        graph = manifest_graph(self.fixture(
+            'select x from (select 1 as x) cross join table(generator(rowcount => 2))'
+        ), sql=True)
+        coverage = next(row for row in graph['coverage'] if row['id'] == self.a)
+        self.assertEqual(coverage['status'], 'PARSED_PARTIAL_LINEAGE')
+        self.assertTrue(any(edge['resolution'] == 'unresolved' and edge['dst'].startswith(self.a)
+                            for edge in graph['edges'] if edge['kind'] == 'column_derivation'))
+
     def test_html_escapes_source(self):
         from _internal.structural_view import render
         result=render({'nodes':[{'kind':'model','id':'a','properties':{'name':'</script><script>alert(1)</script>'}}],'edges':[]})

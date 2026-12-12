@@ -31,7 +31,18 @@ Os IDs são obtidos no export, não inventados. Os papéis devem ser explicitame
 - Adaptador manifest: resources e depends_on, comparação com parent_map, relações tipadas, cobertura por recurso. O build por nome seleciona raízes e expande dependências declaradas; não descobre SQL hardcoded não declarado.
 - Adaptador SQLGlot opcional: AST de SQL compilado, escopos, CTEs, projeções, CASE, agregações, janelas, joins e filtros. Resolução de colunas é conservadora e parcial; referências não resolvidas são registradas. Não há expansão completa de SELECT *, lineage entre modelos ou correspondência AST sofisticada. SQLGlot ainda precisa ser validado em ambiente com a dependência.
 - HTML standalone, seleção de visão, busca e inspeção. Projeção de visualização tem limite explícito. Não publicar HTML que contenha fontes reais.
-- Proveniência inicial baseada no hash do manifest; vínculo Git, verificação completa de cobertura, fallback Jinja estático, normalização de mudanças cosméticas, alinhamento avançado de operações, fechamento de lineage e avaliação independente de compreensão permanecem tarefas do CHANGE-025. O comando validate verifica integridade do snapshot armazenado; regeneração comparativa requer um novo build. Não equivale a validação de regra de negócio.
+- Proveniência v0.3.0: hash do manifest, verificação opcional de fontes brutas contra commit Git, aceitando apenas equivalência CRLF/LF no vínculo Git. O hash bruto do arquivo e o hash do blob permanecem distintos. O vínculo abrange as fontes efetivamente verificadas, não certifica o manifest ou o SQL compilado.
+- Regeneração: validate com --manifest reconstrói usando o escopo e as opções registradas e exige igualdade canônica. Sem esse argumento, verifica a integridade persistida. Para snapshot vinculado a Git, informe --project-dir. Snapshots produzidos com versões incompatíveis de extrator precisam ser reconstruídos; não force comparações. Projeções antigas também devem ser regeneradas.
+- Diff de variantes: diferença da expressão e diferença de dependências são dimensões separadas. Recurso presente fora do recorte não é remoção comprovada. Fronteiras não resolvidas ficam explícitas. O filtro --kind limita o tipo de aresta percorrido.
+- Fallback Jinja, cobertura automática de operações SQL, normalização cosmética por parser, alinhamento avançado, fechamento de lineage e avaliação independente de compreensão continuam pendentes. Nenhuma verificação estrutural equivale a validação da regra de negócio.
+
+Exemplo de vínculo e regeneração:
+
+    python _scripts/semantic_git.py graph build --manifest /projeto/target/manifest.json --project-dir /projeto --git-ref HEAD --select exec_prog
+    python _scripts/semantic_git.py graph validate SNAPSHOT_ID --manifest /projeto/target/manifest.json --project-dir /projeto
+    python _scripts/semantic_git.py graph impact SNAPSHOT_ID NODE_ID --kind feeds
+
+O HTML separa vizinhos e evidências por lado da comparação; a união visual do diff é contexto, não um snapshot adicional. Busca e filtros atuam na lista; o desenho apresenta um recorte limitado. Consulte [o protocolo de benchmark](STRUCTURAL_GRAPH_BENCHMARK.md) antes de atribuir ganhos ao grafo.
 
 ## Testes
 

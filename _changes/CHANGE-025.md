@@ -194,3 +194,20 @@ Estado efetivo: IN_PROGRESS. A aprovação humana foi registrada e a primeira im
 - A comparação manifest/source exigiu normalização das quebras e espaços externos; o hash bruto do arquivo é preservado na evidência de correspondência.
 
 Pendências impeditivas de RECONCILED: executar o adaptador SQLGlot com dependência disponível, completar extração e lineage de coluna (incluindo projeções wildcard, referências externas e macros), vínculo comprovado a Git, fallback estático, comparação de AST/cosmética e correspondência avançada, validação por regeneração e cobertura, testes de regressão do repositório inteiro e benchmark independente baseline vs grafo. A validação de comportamento histórico exige dados/engine autorizados e witnesses representativos. Nenhum gate foi implicitamente aprovado. Próxima etapa: completar implementação e executar os testes pendentes na mesma branch.
+
+
+## Continuação da implementação — gates locais em 2026-12-12
+
+O delta aprovado permanece intacto. Estado IN_PROGRESS; não há autorização de merge/reconciliação implícita.
+
+| Etapa | Evidência | Resultado no escopo testado |
+|---|---|---|
+| Proveniência e regeneração | Commit 11236a7; 14 testes passaram, um pulado (SQLGlot). 32 fontes SQL do recorte vinculadas ao HEAD do projeto de referência com normalização exclusiva CRLF/LF; hashes preservados. 46 nós, 105 arestas, nenhum gap de mapa declarado detectado; regeneração e roundtrip SQLite idênticos. | PASS |
+| Integridade e impacto | Commit 06d9781; 21 testes passaram, um pulado (SQLGlot). Projeção conferida contra snapshot persistido, corrupção de linhas/índices rejeitada, fronteiras não resolvidas e saídas do recorte explicitadas, diferenças de dependências separadas da expressão, filtro por tipo de aresta. Fluxo CLI validado. | PASS |
+| Piloto de regressão | 63 nós, 150 arestas após âncoras manuais; 8/15 nós nas variantes, dois papéis modificados, 8 modelos potencialmente afetados, 13 divergências reproduzidas em 2.430 casos controlados. | PASS parcial, sem extração SQLGlot/engine |
+| Interface | Chromium com HTML local carregado em memória: navegação de versões, diff, filtros, busca, seleção, evidências e expansão de cobertura; ambos os HTMLs sem erro JavaScript. Evidência e vizinhos por lado, dependências diferenciadas; união gráfica rotulada. | PASS no smoke test |
+| Benchmark | docs/STRUCTURAL_GRAPH_BENCHMARK.md define controle A/B, referência independente, repetição, métricas e avaliação cega. | Protocolo documentado; execução PENDENTE |
+
+Os três arquivos Python da segunda etapa e o renderizador foram conferidos por hash Git entre o conteúdo testado localmente e os blobs enviados. Os dados e HTMLs do piloto permanecem locais. A identificação Git comprova as fontes efetivamente conferidas, não a proveniência da geração do manifest ou do compilado. Não houve execução Snowflake.
+
+Próximo gate no Work: instalar/pinar SQLGlot no ambiente isolado; executar todos os testes (inclusive o teste hoje pulado) e regressão integral do Semantic Git; automatizar a extração das operações e lineage, tratar wildcard/macros e fallback conservador, completar correspondência/normalização por AST, confrontar o piloto manual com extração independente e executar benchmark A/B. Não declarar RECONCILED enquanto faltarem os critérios de aceitação. Atualização incremental não foi incluída nesta rodada; eventual expansão material exige revisão do contrato.

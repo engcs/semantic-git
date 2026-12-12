@@ -237,3 +237,7 @@ Próximo gate no Work: instalar/pinar SQLGlot no ambiente isolado; executar todo
 ## Revisão humana da apresentação
 
 A inspeção móvel do piloto mostrou que a projeção em SVG e a lista plana dificultavam a compreensão. O HTML agora abre pelos papéis da variante, com síntese quando fornecida pelo piloto, e oferece inspeção de expressão e evidência por versão. A estrutura abre em grupos de modelos e operações, e os caminhos de impacto são agrupados pela primeira dependência downstream. Chromium verificou com o corpus real a troca de versão, comparação, evidências, expansão, busca, casos e rotas, sem erros JavaScript, tráfego HTTP ou rolagem horizontal a 390 px.
+
+## Revisão do diff estrutural e novo preflight
+
+O diff confirma movimentações de subárvores exatas e únicas detectadas pelo SQLGlot, mantém correspondências repetidas ou heurísticas como candidatas e distingue inserções que deslocam itens existentes. Fixtures verificaram os três casos e a saída determinística. A suíte integral executou 73 testes aprovados. No novo preflight de G6, a sessão independente falhou antes de responder: o serviço retornou HTTP 401 e o cliente informou que o token não pôde ser renovado e requer novo login. Nenhuma sessão A/B foi contabilizada. Estado IN_PROGRESS e merge bloqueado pela ausência das evidências obrigatórias do benchmark.

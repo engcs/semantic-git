@@ -266,6 +266,7 @@ def statement_delta(before, after, dialect, expected_version):
     if left == right:
         return {'classification': 'COSMETIC', 'edits': []}
 
+    occurrences_before, occurrences_after = (Counter(tree.walk()) for tree in (left, right))
     edits = []
     for action in diff(left, right):
         if isinstance(action, Keep):
@@ -282,8 +283,15 @@ def statement_delta(before, after, dialect, expected_version):
             if expression is not None:
                 edit[side] = {'locator': ast_path(expression), 'expression': expression.sql(dialect=dialect)}
         if isinstance(action, Move):
-            # Native similarity supplies candidates, not proof of physical correspondence.
-            edit['type'] = 'MOVE_CANDIDATE'
+            if source == target and ast_path(source) != ast_path(target):
+                if occurrences_before[source] == occurrences_after[target] == 1:
+                    edit['correspondence'] = 'UNIQUE_EXACT_SUBTREE'
+                else:
+                    edit['type'] = 'MOVE_CANDIDATE'
+                    edit['correspondence'] = 'AMBIGUOUS_SUBTREE'
+            else:
+                edit['type'] = 'MOVE_CANDIDATE'
+                edit['correspondence'] = 'HEURISTIC_ONLY'
         edits.append(edit)
 
     from _internal.structural_graph import canonical

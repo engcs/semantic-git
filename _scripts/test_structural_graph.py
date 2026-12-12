@@ -278,6 +278,25 @@ class StructuralGraphTest(unittest.TestCase):
         self.assertTrue(any(edge['resolution'] == 'unresolved' and edge['dst'].startswith(self.a)
                             for edge in graph['edges'] if edge['kind'] == 'column_derivation'))
 
+    def test_sql_ast_distinguishes_unique_moves_from_ambiguous_matches(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        from _internal.structural_sql import statement_delta
+
+        scenarios = (
+            ('select a,b,c from t', 'select c,a,b from t', 'MOVE', 'UNIQUE_EXACT_SUBTREE'),
+            ('select a,a,b from t', 'select a,b,a from t', 'MOVE_CANDIDATE', 'AMBIGUOUS_SUBTREE'),
+            ('select a,b from t', 'select z,a,b from t', 'INSERT', None),
+        )
+        for before, after, action, correspondence in scenarios:
+            with self.subTest(after=after):
+                delta = statement_delta(before, after, 'snowflake', sqlglot.__version__)
+                self.assertEqual([(edit['type'], edit.get('correspondence')) for edit in delta['edits']],
+                                 [(action, correspondence)])
+                self.assertEqual(delta, statement_delta(before, after, 'snowflake', sqlglot.__version__))
+
     def test_html_escapes_source(self):
         from _internal.structural_view import render
         result=render({'nodes':[{'kind':'model','id':'a','properties':{'name':'</script><script>alert(1)</script>'}}],'edges':[]})

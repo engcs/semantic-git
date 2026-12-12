@@ -62,3 +62,5 @@ O diff inclui o script de edição da AST de instruções modificadas quando a v
 O campo `potential_column_impact` apresenta caminhos downstream observados para projeções alteradas em cada snapshot. Cada alvo inclui um caminho mais curto partindo de uma projeção afetada. Referências sem resolução ficam na cobertura e podem limitar o alcance.
 
 O HTML de variantes abre pela comparação dos papéis. Expressões, evidências e dependências ficam disponíveis em seções expansíveis. Na visão de snapshot, a navegação começa por grupos de recursos e abre as operações internas do modelo selecionado.
+
+Uma movimentação de AST confirmada exige que o SQLGlot observe a mudança de posição e que a subárvore exata ocorra uma única vez em cada instrução. Ocorrências repetidas e sugestões heurísticas aparecem como candidatas com a razão da incerteza. Uma inserção que só desloca itens existentes mantém a classificação de inserção.

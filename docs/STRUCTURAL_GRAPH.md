@@ -60,3 +60,5 @@ Com PyYAML 6.0.3 instalado no ambiente isolado, o fallback inventaria SQL em `mo
 O diff inclui o script de edição da AST de instruções modificadas quando a versão instalada do SQLGlot corresponde à registrada no snapshot. A classificação cosmética se refere à AST normalizada da instrução. Movimentos sugeridos pelo algoritmo são candidatos. Guarde o diff físico e os locators para investigar a correspondência e o impacto.
 
 O campo `potential_column_impact` apresenta caminhos downstream observados para projeções alteradas em cada snapshot. Cada alvo inclui um caminho mais curto partindo de uma projeção afetada. Referências sem resolução ficam na cobertura e podem limitar o alcance.
+
+O HTML de variantes abre pela comparação dos papéis. Expressões, evidências e dependências ficam disponíveis em seções expansíveis. Na visão de snapshot, a navegação começa por grupos de recursos e abre as operações internas do modelo selecionado.

@@ -241,3 +241,11 @@ A inspeção móvel do piloto mostrou que a projeção em SVG e a lista plana di
 ## Revisão do diff estrutural e novo preflight
 
 O diff confirma movimentações de subárvores exatas e únicas detectadas pelo SQLGlot, mantém correspondências repetidas ou heurísticas como candidatas e distingue inserções que deslocam itens existentes. Fixtures verificaram os três casos e a saída determinística. A suíte integral executou 73 testes aprovados. No novo preflight de G6, a sessão independente falhou antes de responder: o serviço retornou HTTP 401 e o cliente informou que o token não pôde ser renovado e requer novo login. Nenhuma sessão A/B foi contabilizada. Estado IN_PROGRESS e merge bloqueado pela ausência das evidências obrigatórias do benchmark.
+
+## Nova execução do benchmark após reautenticação
+
+Login por dispositivo confirmado e sessão de disponibilidade respondida. Prepararam-se cinco casos, com fontes fornecidas nas duas condições e export estrutural adicional em B. Uma sessão independente produziu a referência separada, revisada contra as fontes antes das medições. O plano sorteou a ordem em cada par com seed 250512 e preservou hashes e eventos.
+
+O executor retornou duas respostas utilizáveis em A. Dez chamadas atingiram 140 segundos, dez foram interrompidas quando o lote foi encerrado e 28 ainda não tinham iniciado. No diagnóstico posterior com uma sessão por vez, a primeira condição da fixture cosmética também atingiu 140 segundos sem resposta. O turno seguinte foi interrompido e os logs foram preservados. Não existe par completo para avaliação cega ou conclusão A/B. A compilação e persistência do snapshot real levaram 2,452 segundos no teste independente de custo.
+
+O G6 permanece bloqueado pela ausência de respostas pareadas, agora após autenticação bem-sucedida. A suíte executou 73 testes aprovados e a validação normativa retornou PASS. O estado permanece IN_PROGRESS. Os artefatos e logs privados do benchmark ficam fora do Git.

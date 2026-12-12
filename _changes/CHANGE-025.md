@@ -1,5 +1,5 @@
 change: CHANGE-025
-status: APPROVED
+status: IN_PROGRESS
 base_commit: 26cb4fd1f6b436a8a2a139e6f4ce0ca5e5c6ece4
 approved_semantic_commit: 7676f8740e5b4b708f734f1760fd997360fe1d37
 approval_scope:

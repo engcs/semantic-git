@@ -52,6 +52,31 @@ Esse resumo é uma saída de interação humano–IA. Ele não cria campo canôn
 CHANGE, não substitui o Semantic Diff e não deve ser tratado como nova fonte de
 verdade.
 
+## Redação técnica em português do Brasil
+
+Aplique a seção 23.4 de SEMANTIC_GIT.md em textos humanos novos ou revisados.
+Comece pela ocorrência ou pela regra. Declare a condição e o efeito em ordem
+direta. Use o mesmo termo ao longo do documento. Mantenha o formato de lista do
+R/D/O e preserve as referências necessárias para conferir o significado.
+
+Ao revisar um recorte, peça a um leitor que identifique a ocorrência, diga
+quais grupos a incluem e reconheça se os grupos se sobrepõem. Compare a
+resposta com a regra e registre a revisão antes da reconciliação.
+
+Exemplo sintético de regra que obriga o leitor a voltar à frase anterior:
+
+> A visão A inclui inspeção e reparo. A visão B inclui esses serviços e teste.
+
+Exemplo com uma condição completa para cada visão:
+
+- A visão A inclui ocorrências de inspeção ou reparo.
+- A visão B inclui ocorrências de inspeção, reparo ou teste.
+- Uma ocorrência pode entrar em mais de uma visão.
+
+Uma ocorrência de reparo entra em A e em B. Uma ocorrência de teste entra
+apenas em B. As condições dos dois recortes permanecem iguais nas duas
+redações.
+
 ## Analytical Memory
 
 `_memory/FINDINGS.yaml`, quando existir em um Semantic Namespace, contém memória

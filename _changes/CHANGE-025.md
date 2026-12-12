@@ -1,6 +1,9 @@
 change: CHANGE-025
-status: DRAFT
+status: APPROVED
 base_commit: 26cb4fd1f6b436a8a2a139e6f4ce0ca5e5c6ece4
+approved_semantic_commit: 7676f8740e5b4b708f734f1760fd997360fe1d37
+approval_scope:
+  - _changes/CHANGE-025.md
 reason: Tornar a investigação física de implementações reproduzível e navegável entre versões, reduzindo a redescoberta pela IA e sustentando explicações humanas de diferenças comportamentais com evidências.
 namespace: root
 branch: change/root/CHANGE-025-structural-graph

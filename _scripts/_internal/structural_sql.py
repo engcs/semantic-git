@@ -235,3 +235,43 @@ def extract_sql(graph, model, sql, dialect, artifact, original):
                     references(condition, predicate)
                     operations(condition, predicate)
     return exported, pending
+
+
+def statement_delta(before, after, dialect, expected_version):
+    from sqlglot import __version__, diff
+    from sqlglot.diff import Insert, Keep, Move, Remove, Update
+
+    if expected_version != __version__:
+        return {'classification': 'UNAVAILABLE', 'reason': 'SQLGLOT_VERSION_MISMATCH'}
+    try:
+        left, right = (parse_one(text, read=dialect) for text in (before, after))
+    except SqlglotError as exc:
+        return {'classification': 'UNAVAILABLE', 'reason': type(exc).__name__}
+    for tree in (left, right):
+        for item in tree.walk():
+            item.comments = None
+    if left == right:
+        return {'classification': 'COSMETIC', 'edits': []}
+
+    edits = []
+    for action in diff(left, right):
+        if isinstance(action, Keep):
+            continue
+        if isinstance(action, (Insert, Remove)):
+            source = action.expression if isinstance(action, Remove) else None
+            target = action.expression if isinstance(action, Insert) else None
+        elif isinstance(action, (Move, Update)):
+            source, target = action.source, action.target
+        else:
+            continue
+        edit = {'type': type(action).__name__.upper()}
+        for side, expression in (('before', source), ('after', target)):
+            if expression is not None:
+                edit[side] = {'locator': ast_path(expression), 'expression': expression.sql(dialect=dialect)}
+        if isinstance(action, Move):
+            # Native similarity supplies candidates, not proof of physical correspondence.
+            edit['type'] = 'MOVE_CANDIDATE'
+        edits.append(edit)
+
+    from _internal.structural_graph import canonical
+    return {'classification': 'STRUCTURAL', 'edits': sorted(edits, key=canonical)}

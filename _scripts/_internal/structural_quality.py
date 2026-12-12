@@ -43,7 +43,16 @@ def regenerate(expected, manifest, project_dir=None):
     meta = expected['metadata']
     if any(e.get('source_kind') == 'raw_sql' for e in expected['evidence']) and project_dir is None:
         raise ValueError('regeneration requires original project directory')
-    fresh = manifest_graph(manifest, meta['selectors'], meta['sqlglot_version'] is not None, project_dir, meta.get('git_commit'))
+    if meta.get('source_identity') == 'static_project_artifact':
+        if manifest or not project_dir:
+            raise ValueError('static regeneration requires --project-dir without a manifest')
+        from _internal.structural_static import static_graph
+        fresh = static_graph(project_dir, meta['selectors'])
+    else:
+        if not manifest:
+            raise ValueError('manifest regeneration requires --manifest')
+        fresh = manifest_graph(manifest, meta['selectors'], meta['sqlglot_version'] is not None,
+                               project_dir, meta.get('git_commit'))
     if canonical(fresh) != canonical(expected):
         raise ValueError('regeneration mismatch: original inputs or extractor differ')
     return {'status':'REGENERATED_IDENTICAL','snapshot_id':expected['snapshot_id'],'coverage':expected['coverage']}
@@ -76,7 +85,7 @@ def validate_projection(p):
 
 
 def coverage_gaps(p):
-    return sorted(c['id'] for c in p['coverage'] if c.get('status') in {'PARSE_OR_EXTRACTION_ERROR','NO_COMPILED_SQL','UNRESOLVED_RESOURCE'} or c.get('parent_map_mismatch') or c.get('child_map_mismatch'))
+    return sorted(c['id'] for c in p['coverage'] if c.get('status') in {'PARSE_OR_EXTRACTION_ERROR','NO_COMPILED_SQL','UNRESOLVED_RESOURCE','STATIC_PARTIAL','STATIC_YAML_ERROR'} or c.get('parent_map_mismatch') or c.get('child_map_mismatch'))
 
 
 def validate_projection_source(p, snapshot):

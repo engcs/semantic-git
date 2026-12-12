@@ -193,6 +193,49 @@ class StructuralGraphTest(unittest.TestCase):
             if parents:
                 self.assertTrue(links[0]['src'].startswith(self.a + '::'))
 
+    def test_sql_ast_diff_reports_comments_and_predicate_edits(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        baseline = manifest_graph(self.fixture('select x from a where x > 1'), sql=True)
+        for sql, classification in (
+            ('select /* note */ x from a where x > 1', 'COSMETIC'),
+            ('select x from a where x >= 2', 'STRUCTURAL'),
+        ):
+            new = manifest_graph(self.fixture(sql), sql=True)
+            row = next(row for row in compare(baseline, new)['nodes']
+                       if row['id'] == self.a + '::stmt:0')
+            self.assertEqual(row['sql_ast']['classification'], classification)
+            self.assertEqual(bool(row['sql_ast']['edits']), classification == 'STRUCTURAL')
+
+    def test_partial_static_dbt_fallback_and_regeneration(self):
+        try:
+            import yaml
+        except ImportError:
+            self.skipTest('PyYAML unavailable')
+        from _internal.structural_quality import regenerate
+        from _internal.structural_static import static_graph
+
+        (self.root / 'dbt_project.yml').write_text('name: p\n')
+        models = self.root / 'models'
+        models.mkdir()
+        (models / 'a.sql').write_text("select * from {{ source('raw', 'inputs') }}")
+        (models / 'b.sql').write_text(
+            "{# {{ ref('masked') }} #} {% raw %}{{ ref('also_masked') }}{% endraw %}"
+            "select * from {{ ref('a') }} join {{ ref(var('name')) }} on true"
+        )
+        (models / 'sources.yml').write_text(
+            'version: 2\nsources:\n- name: raw\n  tables:\n  - name: inputs\n'
+        )
+        graph = static_graph(self.root, ['b'])
+        self.assertEqual(graph['metadata']['completeness'], 'PARTIAL_STATIC')
+        self.assertEqual([edge['resolution'] for edge in sorted(graph['edges'], key=lambda e: e['src'])],
+                         ['observed', 'unresolved', 'observed'])
+        self.assertEqual(regenerate(graph, None, self.root)['status'], 'REGENERATED_IDENTICAL')
+        (models / 'a.sql').write_text("select 1")
+        self.assertRaises(ValueError, regenerate, graph, None, self.root)
+
     def test_html_escapes_source(self):
         from _internal.structural_view import render
         result=render({'nodes':[{'kind':'model','id':'a','properties':{'name':'</script><script>alert(1)</script>'}}],'edges':[]})

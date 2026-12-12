@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 
@@ -242,7 +242,7 @@ class Store:
 def compare(a,b):
     validate(a); validate(b)
     if a['metadata']['project_key'] != b['metadata']['project_key']: raise ValueError('different projects')
-    if any(a['metadata'].get(k)!=b['metadata'].get(k) for k in ('schema_version','extractor_version','selectors','sqlglot_version','dialect')):
+    if any(a['metadata'].get(k)!=b['metadata'].get(k) for k in ('schema_version','extractor_version','selectors','sqlglot_version','dialect','yaml_version','manifest_schema')):
         raise ValueError('incompatible extraction scopes or versions')
     out={}
     from _internal.structural_quality import coverage_gaps
@@ -270,7 +270,21 @@ def compare(a,b):
             elif before==after: status='UNRESOLVED' if affected(before) else 'UNCHANGED'
             elif kind=='nodes' and before['structural_hash']==after['structural_hash']: status='RAW_HASH_CHANGED' # not proof of cosmetic change
             else: status='MODIFIED'
-            changes.append({'id':k,'status':status,'reason':reason,'before':before,'after':after})
+            change = {'id':k,'status':status,'reason':reason,'before':before,'after':after}
+            if (kind == 'nodes' and status == 'MODIFIED' and before['kind'] == after['kind'] == 'statement'
+                    and not affected(before)):
+                try:
+                    from _internal.structural_sql import statement_delta
+                except ImportError:
+                    change['sql_ast'] = {'classification': 'UNAVAILABLE', 'reason': 'SQLGLOT_UNAVAILABLE'}
+                else:
+                    change['sql_ast'] = statement_delta(
+                        before['properties']['expression'], after['properties']['expression'],
+                        a['metadata']['dialect'], a['metadata']['sqlglot_version'],
+                    )
+                if change['sql_ast']['classification'] == 'COSMETIC':
+                    change['status'] = 'COSMETIC'
+            changes.append(change)
         out[kind]=changes
     # Missing/failed extraction prevents completeness claims.
     out.update({'before':a['snapshot_id'],'after':b['snapshot_id'],'coverage_before':a['coverage'],'coverage_after':b['coverage'],'evidence_before':a['evidence'],'evidence_after':b['evidence'],'claim':'structural observation only; absent nodes may be extraction gaps, not proven removal'})
@@ -317,7 +331,7 @@ def variant_diff(a,b):
 
 def add_parser(top):
     g=top.add_parser('graph',help='derived structural graph (experimental)'); g.add_argument('--db',default='.semantic-graph/graph.sqlite'); ops=g.add_subparsers(dest='operation',required=True)
-    b=ops.add_parser('build'); b.add_argument('--manifest',required=True); b.add_argument('--select',action='append',default=[]); b.add_argument('--sql',action='store_true'); b.add_argument('--project-dir'); b.add_argument('--git-ref')
+    b=ops.add_parser('build'); b.add_argument('--manifest'); b.add_argument('--select',action='append',default=[]); b.add_argument('--sql',action='store_true'); b.add_argument('--project-dir'); b.add_argument('--git-ref')
     for name in ('validate','export','query','impact','variant'):
         p=ops.add_parser(name); p.add_argument('snapshot');
         if name in ('query','impact'):
@@ -337,7 +351,15 @@ def run(args,root):
 
 def run_with_store(args,store):
     if args.operation=='build':
-        p=manifest_graph(args.manifest,args.select,args.sql,args.project_dir,args.git_ref); store.save(p); result={'snapshot_id':p['snapshot_id'],'nodes':len(p['nodes']),'edges':len(p['edges']),'coverage':p['coverage']}
+        if args.manifest:
+            p = manifest_graph(args.manifest, args.select, args.sql, args.project_dir, args.git_ref)
+        else:
+            if not args.project_dir or args.sql or args.git_ref:
+                raise ValueError('build without --manifest requires --project-dir alone or with --select')
+            from _internal.structural_static import static_graph
+            p = static_graph(args.project_dir, args.select)
+        store.save(p)
+        result = {'snapshot_id':p['snapshot_id'],'nodes':len(p['nodes']),'edges':len(p['edges']),'coverage':p['coverage']}
     elif args.operation=='diff': result=compare(store.load(args.before),store.load(args.after))
     elif args.operation=='variant-diff':
         from _internal.structural_quality import validate_projection_source
@@ -347,7 +369,7 @@ def run_with_store(args,store):
     else:
         p=store.load(args.snapshot)
         if args.operation=='validate':
-            if args.manifest:
+            if args.manifest or args.project_dir:
                 from _internal.structural_quality import regenerate
                 result=regenerate(p,args.manifest,args.project_dir)
             else: result={'status':'INTEGRITY_OK','snapshot_id':p['snapshot_id'],'coverage':p['coverage']}

@@ -34,7 +34,7 @@ Os IDs são obtidos no export, não inventados. Os papéis devem ser explicitame
 - Proveniência v0.3.0: hash do manifest, verificação opcional de fontes brutas contra commit Git, aceitando apenas equivalência CRLF/LF no vínculo Git. O hash bruto do arquivo e o hash do blob permanecem distintos. O vínculo abrange as fontes efetivamente verificadas, não certifica o manifest ou o SQL compilado.
 - Regeneração: validate com --manifest reconstrói usando o escopo e as opções registradas e exige igualdade canônica. Sem esse argumento, verifica a integridade persistida. Para snapshot vinculado a Git, informe --project-dir. Snapshots produzidos com versões incompatíveis de extrator precisam ser reconstruídos; não force comparações. Projeções antigas também devem ser regeneradas.
 - Diff de variantes: diferença da expressão e diferença de dependências são dimensões separadas. Recurso presente fora do recorte não é remoção comprovada. Fronteiras não resolvidas ficam explícitas. O filtro --kind limita o tipo de aresta percorrido.
-- Fallback Jinja, normalização cosmética por parser, alinhamento avançado, fechamento de lineage e avaliação independente de compreensão continuam pendentes. Nenhuma verificação estrutural equivale a validação da regra de negócio.
+- Alinhamento avançado e fechamento de lineage e avaliação independente de compreensão continuam pendentes. Nenhuma verificação estrutural equivale a validação da regra de negócio.
 
 Exemplo de vínculo e regeneração:
 
@@ -49,3 +49,12 @@ O HTML separa vizinhos e evidências por lado da comparação; a união visual d
     python -m unittest discover -s _scripts -p test_structural_graph.py -v
 
 Sem SQLGlot, o teste do adaptador é explicitamente pulado. Rodar também as regressões da CLI e das capacidades existentes antes de RECONCILED. Nenhum teste local de expressão comprova resultados históricos do Snowflake.
+
+### Projeto sem manifest
+
+Com PyYAML 6.0.3 instalado no ambiente isolado, o fallback inventaria SQL em `model-paths`, lê declarações YAML de fontes e registra chamadas literais de `ref` e `source` em saídas Jinja diretas. A cobertura é `PARTIAL_STATIC`. Uma chamada observada pode estar sob controle condicional e a resolução se restringe aos arquivos locais. Expressões dinâmicas e nomes duplicados permanecem como fronteiras explícitas.
+
+    python _scripts/semantic_git.py graph build --project-dir /projeto --select exec_prog
+    python _scripts/semantic_git.py graph validate SNAPSHOT_ID --project-dir /projeto
+
+O diff inclui o script de edição da AST de instruções modificadas quando a versão instalada do SQLGlot corresponde à registrada no snapshot. A classificação cosmética se refere à AST normalizada da instrução. Movimentos sugeridos pelo algoritmo são candidatos. Guarde o diff físico e os locators para investigar a correspondência e o impacto.

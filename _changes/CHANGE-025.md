@@ -1,5 +1,5 @@
 change: CHANGE-025
-status: IN_PROGRESS
+status: RECONCILED
 base_commit: 26cb4fd1f6b436a8a2a139e6f4ce0ca5e5c6ece4
 approved_semantic_commit: 7676f8740e5b4b708f734f1760fd997360fe1d37
 approval_scope:
@@ -261,3 +261,7 @@ Diferença pareada mediana de recall (B menos A): EXEC_PROG +5 pontos percentuai
 O recorte do EXEC_PROG nas duas condições passou a incluir os localizadores da projeção final das quatro saídas V1/V2 e o FROM da view, mantendo a janela com a alternativa explícita de data de alteração nula. O braço estrutural passou a incluir os nós e evidências correspondentes da projeção e da expressão temporal. O SQL de negócio não foi alterado.
 
 Uma nova rodada focalizada do EXEC_PROG completou cinco pares em até 11,021 segundos por sessão. As dez respostas trataram projeção final e data de alteração nula. A avaliação cega registrou zero apontamentos críticos em A e em B. As medianas A/B foram recall 0,45/0,50, precisão 1,00/1,00 e clareza 4,20/4,20. A rodada inicial foi preservada e os resultados dos outros quatro casos permanecem válidos para suas condições originais. A validação normativa PASS e a inspeção offline do HTML atualizado foram repetidas.
+
+## Reconciliação e gate de merge
+
+O responsável solicitou a incorporação na main após a entrega e a revalidação do caso crítico. O benchmark original e a revalidação permanecem registrados com os resultados mistos e os limites de cobertura. A revalidação resolveu os apontamentos críticos do recorte de aceitação. Os 73 testes passaram e a validação normativa retornou PASS. A seção Semantic Diff corresponde byte a byte à seção do commit aprovado. O delta físico introduz uma capacidade derivada do protocolo e não altera os documentos R/D/O. Os identificadores locais do diff permanecem como referências internas históricas, sem entidades R/D/O a promover. A main remota observada corresponde à base declarada.

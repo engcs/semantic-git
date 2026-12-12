@@ -27,6 +27,10 @@ class StructuralGraphTest(unittest.TestCase):
         a=manifest_graph(self.fixture());b=manifest_graph(self.fixture('select 2 as x'));s=Store(self.root/'g.db');s.save(a);s.save(b);self.assertEqual(a,s.load(a['snapshot_id']));self.assertEqual(b,s.load(b['snapshot_id']))
     def test_external_stub(self):
         g=manifest_graph(self.fixture(broken=True));self.assertTrue(any(n['kind']=='external' for n in g['nodes']));self.assertTrue(any(e['resolution']=='unresolved' for e in g['edges']))
+    def test_source_normalization_and_mismatch(self):
+        p=self.fixture();d=self.root/'models';d.mkdir();(d/'a.sql').write_text('select 1 as x\n');(d/'b.sql').write_text('select x from a\n')
+        g=manifest_graph(p,project_dir=self.root);self.assertTrue(all(c['source_check']=='MATCHED_NORMALIZED' for c in g['coverage'] if c['id'] in {self.a,self.b}));self.assertTrue(any(e['source_kind']=='raw_sql' for e in g['evidence']))
+        (d/'a.sql').write_text('select 2 as x');self.assertRaises(ValueError,manifest_graph,p,project_dir=self.root)
     def test_invalid_edge(self):
         g=manifest_graph(self.fixture());g['edges'][0]['src']='missing';g['snapshot_id']=digest({k:v for k,v in g.items() if k!='snapshot_id'});self.assertRaises(ValueError,validate,g)
     def test_explicit_variant_roles(self):

@@ -140,9 +140,10 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None):
         if project_dir and raw is not None and original and v.get('resource_type') in {'model','analysis','snapshot'} and v.get('package_name')==meta.get('project_name'):
             root=Path(project_dir).resolve(); source=(root/original).resolve()
             if not source.is_relative_to(root): raise ValueError('unsafe source path')
-            if not source.is_file() or source.read_text(encoding='utf-8-sig').replace('\r\n','\n') != raw.replace('\r\n','\n'):
+            if not source.is_file() or source.read_text(encoding='utf-8-sig').replace('\r\n','\n').strip() != raw.replace('\r\n','\n').strip():
                 raise ValueError('manifest/source mismatch: '+original)
-            source_check='MATCHED'
+            source_check='MATCHED_NORMALIZED'
+            g.prove('node',k,{'source_kind':'raw_sql','path':original,'input_hash':raw_hash(source.read_bytes()),'locator':'whole file','extractor':'manifest_source_check','normalization':'UTF-8 BOM, CRLF, outer whitespace'})
         if sql and v.get('resource_type') in {'model','analysis','snapshot'}:
             if compiled:
                 try:
@@ -215,7 +216,7 @@ def compare(a,b):
             changes.append({'id':k,'status':status,'before':before,'after':after})
         out[kind]=changes
     # Missing/failed extraction prevents completeness claims.
-    out.update({'before':a['snapshot_id'],'after':b['snapshot_id'],'coverage_before':a['coverage'],'coverage_after':b['coverage'],'claim':'structural observation only; absent nodes may be extraction gaps, not proven removal'})
+    out.update({'before':a['snapshot_id'],'after':b['snapshot_id'],'coverage_before':a['coverage'],'coverage_after':b['coverage'],'evidence_before':a['evidence'],'evidence_after':b['evidence'],'claim':'structural observation only; absent nodes may be extraction gaps, not proven removal'})
     return out
 
 

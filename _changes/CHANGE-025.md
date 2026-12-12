@@ -180,3 +180,17 @@ Foi observada diferença material em condições de contribuição para os compo
 Diagnóstico: viável para validar o grafo estrutural, projeções de variante, diff e caminhos de impacto localmente. A validação comportamental histórica completa é condicional à disponibilidade de dados ou fixtures representativas, ambiente autorizado e aderência da engine; o ZIP sozinho não garante resultados publicados. SQLGlot ainda não foi executado neste ambiente. Nenhum código, dado, SQL ou manifest do projeto externo foi incluído no repositório. Este diagnóstico não aprova o CHANGE nem inicia implementação.
 
 Próximo gate: revisão humana de root:CHANGE-025; aprovação semântica com âncora e autorização explícita de implementação segundo a seção 13.8.
+
+## Evidências de implementação — 2026-12-12
+
+Estado efetivo: IN_PROGRESS. A aprovação humana foi registrada e a primeira implementação está na branch deste CHANGE. Não houve merge na main.
+
+- Núcleo SQLite, manifest v12, exportação JSON, comparação de snapshots, travessia de impacto, projeções por papel, HTML offline, CLI e integração documental implementados.
+- Nove testes dedicados executados localmente: oito passaram; um teste do adaptador SQLGlot foi pulado porque a biblioteca não está disponível e o ambiente não consegue baixá-la.
+- Piloto local com o projeto dbt de referência: 46 nós de recursos, 105 relações declaradas; 29 modelos comparados com o raw_code do manifest após normalização de BOM, CRLF e espaços externos. O mesmo input reproduziu o snapshot; roundtrip SQLite verificado.
+- Prova de conceito de variantes com âncoras explícitas nas quatro expressões de contribuição: 63 nós e 150 arestas após enriquecimento local; 8 nós na projeção V1, 15 na V2, dois papéis modificados. O diff do snapshot físico consigo mesmo é vazio, enquanto o diff de variantes identifica alterações. Oito modelos consumidores potenciais no grafo de dependência declarado.
+- Teste local de predicados CASE originais sobre 2.430 combinações controladas de flags/status/cancelamento: 13 divergências nesse domínio. Não implica frequência real nem admissibilidade de todas as combinações. Não houve execução do pipeline Snowflake, de expurgos, agregações ou congelamentos. A extração de operações do piloto foi ancorada e manualmente delimitada, não pelo adaptador SQLGlot.
+- Dois HTMLs locais (DAG e comparação de variantes) foram gerados e testados no Chromium; seleção de visão e de nós funcionou sem erro de JavaScript. Nenhum SQL corporativo, manifest, ZIP, SQLite ou HTML com evidência privada foi publicado no GitHub.
+- A comparação manifest/source exigiu normalização das quebras e espaços externos; o hash bruto do arquivo é preservado na evidência de correspondência.
+
+Pendências impeditivas de RECONCILED: executar o adaptador SQLGlot com dependência disponível, completar extração e lineage de coluna (incluindo projeções wildcard, referências externas e macros), vínculo comprovado a Git, fallback estático, comparação de AST/cosmética e correspondência avançada, validação por regeneração e cobertura, testes de regressão do repositório inteiro e benchmark independente baseline vs grafo. A validação de comportamento histórico exige dados/engine autorizados e witnesses representativos. Nenhum gate foi implicitamente aprovado. Próxima etapa: completar implementação e executar os testes pendentes na mesma branch.

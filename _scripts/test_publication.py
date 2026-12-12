@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,6 +58,46 @@ Contrato parcial válido.
         markdown = bp.render_publication(self.mop, texts)
         manifest = bp.base_manifest(self.mop, self.repo / "SEMANTIC_GIT.md", sources, bp.digest_text(markdown))
         self.assertEqual("mop", manifest["namespace"])
+
+    def test_invalid_utf8_fails_structure_validation(self) -> None:
+        source = self.mop / "REQUIREMENTS.md"
+        source.write_bytes(source.read_bytes() + bytes([0xFF]))
+        cli = Path(__file__).with_name("semantic_git.py").resolve()
+        result = subprocess.run(
+            [sys.executable, "-B", str(cli), "--root", str(self.repo), "validate", "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("RDO_ENCODING", result.stdout)
+        self.assertIn("REQUIREMENTS.md", result.stdout)
+
+    def test_utf8_with_bom_is_preserved_in_markdown_publication(self) -> None:
+        source = self.mop / "REQUIREMENTS.md"
+        source.write_text(source.read_text(encoding="utf-8"), encoding="utf-8-sig")
+        spec = self.repo / "SEMANTIC_GIT.md"
+        result = bp.build(self.mop, spec, False, "blue")
+        self.assertEqual(result["status"], "CURRENT")
+        markdown = Path(result["publication"]).read_text(encoding="utf-8")
+        self.assertIn("Aplicação.", markdown)
+        self.assertIn("**R-001** - Deve funcionar sem dimensões artificiais.", markdown)
+        self.assertNotIn("\ufeff", markdown)
+        self.assertNotIn("\ufffd", markdown)
+
+    @unittest.skipUnless(
+        importlib.util.find_spec("reportlab") and shutil.which("pdftotext"),
+        "ReportLab and pdftotext are required to verify extracted PDF text",
+    )
+    def test_pdf_preserves_portuguese_text_and_identifiers(self) -> None:
+        spec = self.repo / "SEMANTIC_GIT.md"
+        result = bp.build(self.mop, spec, True, "blue")
+        pdf = Path(result["publication"]).with_suffix(".pdf")
+        text = subprocess.check_output(["pdftotext", str(pdf), "-"]).decode("utf-8")
+        self.assertIn("Aplicação.", text)
+        self.assertIn("R-001", text)
+        self.assertIn("dimensões artificiais.", text)
+        self.assertNotIn("\ufffd", text)
 
     def test_publication_requires_at_least_one_rdo_dimension(self) -> None:
         (self.mop / "REQUIREMENTS.md").unlink()

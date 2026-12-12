@@ -60,3 +60,11 @@ Estado DRAFT. A solicitação autoriza preparar a proposta. A próxima etapa dep
 ## Aprovação
 
 O responsável aprovou e autorizou explicitamente a implementação de root:CHANGE-026 no commit 1768aa0.
+
+## Evidências de implementação
+
+A seção 23.4 de SEMANTIC_GIT.md define a convenção, e AGENTS.md orienta os agentes e apresenta um caso sintético. O exemplo preserva as mesmas condições antes e depois. A conferência incluiu inspeção, reparo, teste e um serviço fora dos dois recortes. A revisão humana de compreensão do exemplo fica pendente até haver resposta de um leitor.
+
+Os testes passam pela validação canônica e pelo publicador oficial. Verificam bytes inválidos, leitura com BOM UTF-8, conteúdo em português no Markdown e no PDF e preservação do identificador R-001. A suíte executou 76 testes aprovados, sem skips, com SQLGlot 28.10.1, ReportLab 4.4.9 e pdftotext. A validação do repositório retornou PASS.
+
+O Semantic Diff aprovado permanece intacto. O trabalho ficou restrito à especificação, às instruções operacionais, aos testes de publicação e a esta CHANGE. O exemplo é sintético. Estado IN_PROGRESS até concluir a revisão humana de leitura.

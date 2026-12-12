@@ -2207,6 +2207,35 @@ produzir `FAIL`. A existência do mesmo ID curto R/D/O em namespace distinto nã
 é colisão. A IA não deve corrigir esse caso inventando uma convenção; deve
 interromper a operação e informar a violação.
 
+### 23.4. Redação técnica em português do Brasil e UTF-8
+
+Neste repositório, use português do Brasil no texto autoral novo ou revisado de
+R/D/O, CHANGEs e explicações de resultados destinadas à leitura humana.
+Preserve títulos e palavras reservadas do protocolo, identificadores, literais,
+trechos de código e citações necessários para localizar a fonte.
+
+Escreva uma ideia principal por frase. Identifique a ocorrência, medida ou
+decisão antes de usar códigos. Separe condição, consequência e exceção quando
+reuni-las na mesma frase dificultar a leitura. Use o mesmo termo para o mesmo
+conceito. Defina as siglas e os termos de domínio necessários na primeira
+ocorrência. Quando faltar evidência para uma definição, preserve o termo da
+fonte e descreva apenas seu efeito comprovado.
+
+Escreva condições paralelas com vocabulário consistente e condições completas
+em cada caso. Quando uma ocorrência puder participar de mais de uma
+classificação, informe isso se afetar a aplicação da regra. Use um item por
+entidade semântica e mantenha as referências explícitas para rastreabilidade.
+Respeite o formato de R/D/O da seção 23.3 e os layouts de publicação existentes.
+
+Use UTF-8 nos arquivos textuais canônicos e nos derivados textuais. Preserve a
+compatibilidade de leitura com BOM UTF-8. A validação estrutural verifica a
+codificação e o formato. A revisão humana verifica se o texto dá contexto
+suficiente, preserva o significado e permite aplicar a regra a um exemplo.
+
+Aplique a convenção ao conteúdo novo ou revisado. Preserve os documentos
+arquivados. Quando a simplificação exigir decidir ou alterar significado,
+siga a governança do namespace aplicável.
+
 ---
 
 ## 24. Bootstrap esperado da IA

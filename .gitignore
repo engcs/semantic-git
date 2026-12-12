@@ -7,3 +7,6 @@ target/
 dbt_packages/
 logs/
 graphify-out/
+
+# Cache estrutural local derivado; nunca publicar dados de implementações.
+.semantic-graph/

@@ -144,6 +144,10 @@ python _scripts\semantic_git.py compiled publication --namespace "_applications\
 
 Sem `--namespace`, esses comandos operam sobre o namespace `root`.
 
+## Structural Graph (experimental)
+
+Grafo físico derivado e local, com snapshots, dependências dbt, comparação e exportação HTML. Consulte [docs/STRUCTURAL_GRAPH.md](docs/STRUCTURAL_GRAPH.md) para instalação, limitações e exemplos. O recurso não executa SQL nem altera automaticamente o contrato semântico.
+
 ## Skills
 
 As capacidades agênticas atuais ficam em `.opencode/skills/`:

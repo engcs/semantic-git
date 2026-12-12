@@ -1,0 +1,165 @@
+change: CHANGE-025
+status: DRAFT
+base_commit: 26cb4fd1f6b436a8a2a139e6f4ce0ca5e5c6ece4
+reason: Tornar a investigação física de implementações reproduzível e navegável entre versões, reduzindo a redescoberta pela IA e sustentando explicações humanas de diferenças comportamentais com evidências.
+namespace: root
+branch: change/root/CHANGE-025-structural-graph
+
+# CHANGE-025 - Structural Graph versionado
+
+## Intenção e filosofia
+
+Propor uma capacidade nativa do Semantic Git que transforme snapshots físicos de implementações em grafos estruturais persistentes, consultáveis e comparáveis. A expectativa é que a IA deixe de reconstruir inventários e dependências em cada investigação e concentre seu trabalho em interpretar comportamento, verificar regras e explicar mudanças.
+
+**Git registra o que mudou fisicamente; Structural Graph organiza onde e como a estrutura mudou; FINDINGS preserva descobertas materiais; R/D/O governa o significado; Semantic Diff expressa sua transformação.** Nenhum desses artefatos substitui o outro.
+
+A proposta preserva a filosofia do Semantic Git: determinístico antes de interpretativo, evidência antes de afirmação, identidade antes de similaridade, aprovação humana antes de autoridade. Um grafo de código não é uma ontologia de negócio nem comprova equivalência semântica. Um nó alterado não significa necessariamente regra alterada; um nó intacto pode produzir resultado diferente se uma dependência mudar.
+
+O grafo é uma projeção física derivada e regenerável, sem autoridade normativa. Persistência evita trabalho repetido, não cria histórico semântico paralelo. A capacidade não redefine o índice semântico da seção 33, FINDINGS da seção 32, o Semantic Diff das seções 9–10, nem as regras de aprovação das seções 13.8 e 24.4.
+
+## Semantic Diff
+
+### REQUIREMENTS
+
+**ADD**
+
+- **R-A** - O Semantic Git deve poder materializar, para uma implementação e um snapshot de origem inequivocamente identificados, uma representação estrutural navegável, reproduzível, derivada e não autoritativa.
+- **R-B** - Toda afirmação estrutural material deve ser rastreável a evidência original ou metadado nativo identificado, com método de extração, escopo, versão e localizador suficientes para reabertura.
+- **R-C** - A representação deve distinguir relações observadas, resolvidas deterministicamente, não resolvidas e não suportadas; ausência de uma relação no grafo não comprova sua inexistência quando a cobertura for incompleta.
+- **R-D** - Deve ser possível comparar dois snapshots isolados, identificar alterações em nós, propriedades e relações, distinguir alterações físicas diretas de impactos potenciais transitivos e reabrir evidências das duas origens.
+- **R-E** - A comparação deve preservar identidade, proveniência e aplicabilidade por snapshot, não confundindo refs físicas com versões semânticas nem inferindo correspondência ambígua de entidades.
+- **R-F** - A investigação semântica deve poder receber um subgrafo limitado e evidenciado com contexto relevante, sem depender do carregamento integral do projeto nem substituir a reabertura de fontes.
+- **R-G** - A capacidade deve admitir adaptadores independentes por tecnologia, com cobertura e limitações explícitas, privilegiando fontes nativas sobre inferência.
+- **R-H** - A estrutura derivada deve poder ser invalidada e reconstruída sem perda de verdade semântica; FINDINGS, índice semântico, compiled context, publicação e R/D/O mantêm seus contratos existentes.
+- **R-I** - Deve existir uma projeção humana de comparação que permita distinguir o que mudou, o que pode ser afetado e o que permanece desconhecido, com acesso às evidências. A explicação de diferença de comportamento, quando produzida, deve distinguir observação, interpretação e hipótese, não promover automaticamente regras.
+- **R-J** - A capacidade deve ser validada com fixtures controladas e um estudo de caso real de engenharia de dados, demonstrando isolamento de snapshots, cobertura, fidelidade, utilidade investigativa e limites de conclusão.
+
+### DECISIONS
+
+**ADD**
+
+- **D-A** - Adotar um property graph versionado, inspirado em Code Property Graph (Joern) e em técnicas de correspondência estrutural (GumTree), sem exigir implementação completa de AST/CFG/PDG, nem incorporar essas ferramentas como dependências obrigatórias. Atende R-A, R-D e R-G.
+- **D-B** - Usar SQLite local, transacional, com tabelas de snapshots, nodes, edges, evidence e coverage; JSON canônico como formato de intercâmbio verificável. A localização proposta é cache auxiliar no workspace, fora de R/D/O, _memory e _index, configurável e ignorada pelo Git por padrão. Não versionar o banco como nova fonte de verdade. Atende R-A, R-H.
+- **D-C** - Identificar snapshot por origem lógica do projeto, commit Git imutável quando disponível, fingerprint de fontes/artefatos/configuração e versão do schema/extrator. Para ZIP sem Git, registrar hash e identidade de artefato, sem fabricar commit. Recusar mistura silenciosa de checkout, manifest e código de origens incompatíveis. Atende R-B, R-E.
+- **D-D** - Identificar cada nó por chave canônica tipada e escopo da implementação (dbt unique_id, identidade qualificada de símbolo ou caminho normalizado); separar identidade lógica, identidade da ocorrência no snapshot, hash bruto e fingerprint estrutural. Relações possuem tipo e endpoints no mesmo snapshot. CTEs e operações usam escopo qualificado; colisão, movimento ou rename sem correspondência demonstrável permanece ambíguo. Atende R-C, R-D, R-E.
+- **D-E** - No MVP dbt, usar manifest.json como fonte prioritária de models/sources/seeds/snapshots/tests/macros/exposures quando presentes; usar SQLGlot com dialeto declarado para SQL compilado e/ou SQL sem Jinja, mantendo raw SQL original e mapa de proveniência. Não interpretar Jinja como SQL comum, nem executar macros arbitrárias automaticamente. Tree-sitter é opção para adaptadores futuros, não requisito do MVP. Atende R-B, R-C, R-G.
+- **D-F** - Modelar direção uniforme de fluxo de dependência: produtor → consumidor (feeds/dependency); separar containment (pai → filho), reads_from, calls, column_derivation, filters, joins, aggregation e outras relações tipadas conforme evidência. Consultas de impacto percorrem somente tipos permitidos em direção definida, não todas as arestas indiscriminadamente. Atende R-D, R-F.
+- **D-G** - Definir diff como comparação de identidade, propriedades estruturais e arestas canônicas: ADDED, REMOVED, MODIFIED, UNCHANGED e correspondência UNRESOLVED; mudanças de texto bruto sem mudança da projeção estrutural são registráveis separadamente. MOVED/RENAMED só com evidência suficiente; candidato heurístico não altera identidade oficial. Classificar impactos como potencialmente afetados, com caminhos explicáveis e limites. Atende R-D, R-E.
+- **D-H** - Tratar cobertura como contrato: total de candidatos, processados, ignorados por regra, não suportados, erros de parse e referências externas/não resolvidas. Falha de integridade bloqueia consulta confiável; cobertura parcial permite consulta explicitamente parcial, sem declarar completude. Atende R-C, R-F.
+- **D-I** - Expor graph build, validate, query, diff, impact e export pela CLI canônica python _scripts/semantic_git.py, sem alterar comandos existentes. Seleção de contexto por raízes explícitas, direção, relações, profundidade e orçamento, com fronteiras e truncamento registrados. Atende R-F, R-H.
+- **D-J** - Entregar visualizador HTML standalone com dados JSON exportados, seleção de snapshot, overlay/side-by-side, filtros de status, busca, nó selecionável, caminhos de impacto e evidência; sem dependências remotas no MVP. Visualização é projeção fiel, não fonte de verdade. Atende R-I.
+- **D-K** - Manter separação entre Structural Diff (determinístico), comparação comportamental (investigação apoiada por evidência e witnesses) e Semantic Diff governado. Consumir graph sob demanda em semantic-reconstruction e semantic-conceptual-review; semantic-memory retém somente descobertas que satisfaçam seus critérios. Nenhuma escrita em R/D/O ou FINDINGS automaticamente. Atende R-F, R-H, R-I.
+- **D-L** - Adotar EXEC_PROG como primeiro experimento real, com V1 e V2 identificadas por evidência e não pela ordem de arquivos, branch ou datas. Baseline independente por versão, cenário de divergência e teste cego com e sem grafo. Sem acesso à engine, resultados executados em fixture não comprovam paridade de Snowflake. Atende R-J.
+
+### OPERATIONS
+
+**ADD**
+
+- **O-A** - Definir contrato versionado de snapshots/nodes/edges/evidence/coverage, constraints e índices; criar módulo de armazenamento e interface de adaptadores. Testar endpoint órfão, colisão, transação interrompida e isolamento.
+- **O-B** - Implementar ingestão determinística de manifest, verificando schema, project identity, unique_id, parent_map/child_map versus depends_on.nodes e inventário de recursos; distinguir macro, teste e exposição de dependência de dados. Preservar relações externas e erros.
+- **O-C** - Implementar extração SQL em granularidade progressiva: statement, CTE, referência, projeção, JOIN/tipo/predicado, WHERE/HAVING/QUALIFY, GROUP BY, agregação, CASE, janela e expressões. Guardar localizadores no SQL realmente analisado, sem atribuir números de linha compilados ao arquivo raw; mapear origem raw quando verificável. Lineage de coluna somente quando resolvido; SELECT *, aliases, SQL dinâmico e macros não resolvidos permanecem explícitos.
+- **O-D** - Materializar snapshots de modo atômico e idempotente; exportar JSON com ordenação e serialização estáveis, sem timestamps voláteis no fingerprint. Implementar validação de schema, integridade, fingerprint, cobertura e reprodutibilidade por regeneração; SQLite é cache, igualdade exigida na projeção canônica, não no arquivo binário.
+- **O-E** - Implementar diff de nós, propriedades e arestas, preservando valores antes/depois, evidências e classificações. Impacto por travessia recursiva com deduplicação, proteção contra ciclos e caminhos verificáveis; distinguir alterações do próprio nó, dependência indireta e ausência de informação.
+- **O-F** - Implementar query contextual e export do subgrafo com fronteiras, parâmetros, cobertura e versão. Integrar CLI e catálogo de capabilities, mantendo regressões de validate/index/compiled/publication.
+- **O-G** - Implementar HTML offline sobre o export, exibindo legenda, versões físicas e semânticas quando conhecidas, diferenças, evidências e impactos. Renderizar apenas o recorte solicitado; agrupar sem apagar silenciosamente elementos; testar busca, seleção e fidelidade dos números.
+- **O-H** - Após aprovação e autorização de implementação, atualizar SEMANTIC_GIT.md para normatizar a capacidade e seus limites, AGENTS.md para uso sob demanda, README.md/capabilities para interface pública, docs/STRUCTURAL_GRAPH.md para guia explicativo, skills pertinentes, .gitignore e testes. Não alterar CHANGEs arquivadas. ADRs propostas neste documento serão consolidadas sem instituir uma segunda especificação normativa.
+- **O-I** - Criar fixtures com alterações controladas de filtro, JOIN, fórmula, dependência, remoção, alteração cosmética, rename ambíguo, macro não resolvida e consumidor indireto. Testar determinismo, correção do diff e impactos, isolamento, orçamento e falha explícita.
+- **O-J** - Inventariar o material fornecido do dbt, identificar o limite físico e semântico de V1/V2 do EXEC_PROG, construir snapshots separados, recuperar fechamento upstream e downstream com tipos de dependência, registrar coverage e evidências, comparar operações internas e produzir HTML real de análise. Se faltar uma versão, gerar diagnóstico e solicitar evidência mínima, não simular sua existência.
+- **O-K** - Validar comparação comportamental por casos representativos e de fronteira (população, temporalidade, status, exclusões, agregação, nulos, denominador zero e outros descobertos nas fontes), preservando o mesmo conjunto de inputs por versão. Usar engine original quando autorizado e disponível; senão separar análise estática de execução de fixtures.
+- **O-L** - Avaliar o ganho da investigação por experimento controlado: mesma pergunta, modelo, escopo e orçamento; grupo baseline com acesso ao código e grupo com grafo e fontes; versões isoladas, sessões independentes, referência construída de evidência e revisão humana. Medir cobertura de mudanças materiais, falsos positivos, evidências verificáveis, custo/tempo e clareza. Não usar resposta de referência como alvo oculto no fluxo de produção.
+
+## SPEC — arquitetura proposta (não aprovada)
+
+### ADR 01 — Autoridade e limites
+
+Status: proposta. Alternativas: ampliar SEMANTIC_INDEX ou colocar relações físicas em FINDINGS. Rejeitadas para este caso: o índice representa conhecimento governado e descoberta semântica, FINDINGS retém descobertas materiais, não inventário completo de SQL. O Structural Graph tem ciclo de vida próprio, vinculado às fontes físicas. A ligação opcional entre finding e evidência estrutural é um locator derivado, não uma nova regra.
+
+### ADR 02 — Modelo e persistência
+
+Status: proposta. CPG como modelo de inspiração; SQLite como armazenamento inicial (consulta recursiva, índices e transação), sem serviço de grafo dedicado. Alternativas JSON puro, NetworkX, Neo4j: JSON para transporte; NetworkX eventualmente para análise em memória; Neo4j só se volume, concorrência ou consultas justificarem. Não criar abstração genérica antes de validar o dbt.
+
+Modelo lógico mínimo:
+
+| Entidade | Chave e campos mínimos |
+|---|---|
+| snapshots | snapshot_id, project_key, source_ref/artefact_hash, input_fingerprint, extractor_versions, schema_version, dialect, completeness |
+| nodes | snapshot_id + node_id, kind, qualified_name, parent_scope, raw_hash, structural_hash, properties |
+| edges | snapshot_id + edge_id, src, dst, kind, properties, resolution |
+| evidence | snapshot_id + evidence_id, subject_type/id, path, locator, input_hash, extractor, source_kind |
+| coverage | snapshot_id + scope, candidates, processed, excluded, failed, unresolved, diagnostics |
+
+IDs e hashes são calculados sobre serialização canônica; propriedades incidentais (timestamp, path absoluto de execução) não entram no fingerprint estrutural. O hash estrutural não é prova matemática de equivalência. Relações externas usam stubs explícitos, nunca endpoints órfãos.
+
+### ADR 03 — Adaptador dbt
+
+Status: proposta. Preferir manifest associado ao snapshot. Quando ausente, permitir ingestão estática conservadora de ref/source Jinja literais e arquivos YAML, rotulada como cobertura parcial; não tratá-la como grafo compilado equivalente ao manifest. O manifesto isolado não prova a versão da fonte se não houver vínculo verificável. Quando geração for autorizada, usar ambiente isolado com versões de dbt, adapter, packages, target e vars controladas. Não executar dbt run/build em produção. dbt parse/compile pode depender de ambiente e compile pode executar consultas auxiliares; não presumir operação offline ou inofensiva. Sem credenciais e autorização, somente análise local.
+
+### ADR 04 — Comparação e identidade
+
+Status: proposta. Comparar dois snapshots completos e independentes no escopo definido. Primeiro match de IDs, depois comparação de propriedades e relações; fingerprints ignoram formatação apenas quando parser comprova a normalização. GumTree inspira correspondências de árvores; algoritmo completo fica para depois. Renames ou movimentos sem comprovação são candidatos, não MODIFY silencioso. Registrar efeito potencial por caminhos; mudanças em dados, configuração externa e comportamento dinâmico podem escapar da análise estática.
+
+### ADR 05 — Explicação e UX
+
+Status: proposta. Separar uma projeção visual do grafo de uma explicação semântica. O HTML deve orientar do contexto geral ao detalhe, sem poluir o usuário com o DAG completo. Não substituir o delta normativo da seção 9.6 por prosa. Para uma operação modificada, mostrar antes/depois, expressão, caminho de impacto e evidências. Quando houver hipótese de comportamento, apresentar cenário e condição de divergência; quando houver witness, identificar entradas e resultados e sua origem.
+
+Exemplo exclusivamente sintético:
+
+```text
+                     V1                          V2
+source ──> staging ──> filtro A ──> KPI    source ──> staging ──> filtro B ──> KPI
+                         MODIFIED ────────────────────────┘
+                                      ↓
+                         KPI e consumidores: impacto potencial
+```
+
+Interface esperada: selecionar V1, V2 ou diff; filtrar ADD/REMOVE/MODIFY/impacto; clicar em um nó; abrir expressão e evidência de cada versão; navegar caminhos upstream/downstream. Exemplo não representa nenhuma regra real do EXEC_PROG. Não publicar o HTML experimental anterior como prova do funcionamento da capacidade.
+
+### ADR 06 — Validação e segurança
+
+Status: proposta. Testes determinísticos antes de comparação por IA; execução de SQL somente em sandbox/ambiente autorizado, com inputs controlados. Nenhum dado corporativo, credencial, SQL real, manifest ou ZIP será copiado ao repositório Semantic Git; fixtures sintéticas no repo e relatório real sanitizado ou mantido localmente. Nunca registrar segredos em export. Não usar um resultado semântico esperado como verdade sem reabrir fonte/witness.
+
+## PRD — expectativa para o EXEC_PROG
+
+Pergunta central: dadas V1 e V2, o que realmente mudou na forma de apuração do indicador e quais visões podem receber consequências? O sistema deve fornecer a matéria-prima verificável para responder, não declarar sozinho o significado de negócio.
+
+Entregáveis do experimento: inventário e mapa de versão com evidências; dois snapshots; relatório de cobertura; diff de operações e dependências; caminhos de impacto; HTML navegável; relatório de diferenças comportamentais com exemplos quando comprovados; lista de gaps; medição comparativa baseline versus grafo.
+
+## TODO — implementação em etapas
+
+1. Contrato e fixtures mínimas; schema SQLite e validação.
+2. Adaptador dbt manifest e fallback estático parcial; export canônico.
+3. Extrator SQLGlot e evidência de CTE/operação; diff de propriedades e relações.
+4. Impacto e query com recorte; interface CLI.
+5. HTML standalone e casos controlados.
+6. Piloto EXEC_PROG V1/V2; revisão independente, testes comparativos e correções.
+7. Integração de skills e documentação normativa; regressões, reconciliação e revisão humana.
+
+Não iniciar estas etapas enquanto o CHANGE permanecer DRAFT. A análise de viabilidade do ZIP em leitura é permitida e será registrada neste CHANGE sem publicar código ou conteúdo privado do dbt.
+
+## Critérios de aceitação
+
+- Dois builds do mesmo input e versão de extrator produzem JSON canônico idêntico; a troca de snapshot não altera o anterior.
+- Toda aresta interna possui endpoints válidos; todo elemento material possui evidência; contagens fecham com inventário e exclusões explícitas.
+- Em fixtures, 100% das alterações estruturais esperadas e dos caminhos de impacto conhecidos são identificados, sem atribuir mudança estrutural a formatação comprovadamente equivalente; sem aceitar correspondências ambíguas como fatos.
+- Uma alteração de expressão sem mudança no DAG é detectada; alteração de dependência indireta afeta consumidores potenciais; ausência de parse não é rotulada UNCHANGED.
+- O grafo pode ser eliminado e regenerado, sem tocar R/D/O, FINDINGS ou fontes originais.
+- HTML mostra as mesmas diferenças e caminhos do JSON, permite acessar evidência de ambos os snapshots e opera offline.
+- No EXEC_PROG, origem de V1/V2 e fronteira de escopo verificadas; cobertura incompleta reportada; cada diferença material afirmada com evidência das versões ou ausência comprovada. Nenhum resultado de execução inventado.
+- Teste baseline versus grafo executado e relatado, sem promessa de ganho antecipado; revisão humana decide se melhora a compreensão.
+- CLI e testes existentes permanecem funcionais. Gates do protocolo preservados. Sem merge ou promoção automática.
+
+## Referências técnicas (inspiração, não dependências normativas)
+
+- Code Property Graph: https://cpg.joern.io/
+- GumTree: https://github.com/GumTreeDiff/gumtree
+- dbt manifest: https://docs.getdbt.com/reference/artifacts/manifest-json
+- dbt state selection: https://docs.getdbt.com/reference/node-selection/methods
+- SQLGlot: https://github.com/tobymao/sqlglot
+- SQLite recursive CTE: https://sqlite.org/lang_with.html
+- Understand Anything: https://github.com/Egonex-AI/Understand-Anything
+- Diagram Design: https://diagramdesign.dev/
+- Superpowers: https://github.com/obra/superpowers
+
+## Estado e próximo gate
+
+DRAFT. Sem aprovação semântica ou autorização de implementação. AS-IS permanece intacto. Root é o namespace controlador da evolução do protocolo; MOP/EXEC_PROG é caso de uso, não mudança de regra de negócio do indicador. A CHANGE-022 existente está RECONCILED, não será alterada; o grafo não depende de nova alteração no compiled context, e eventual conflito de integração deverá ser verificado antes da implementação. Próximo gate: revisão humana deste contrato e preflight de autorização, após diagnóstico do caso real.

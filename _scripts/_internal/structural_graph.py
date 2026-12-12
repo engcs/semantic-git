@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.1.0'
+VERSION = '0.2.0'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 
@@ -97,7 +97,8 @@ def closure(start, edges, direction='downstream', kinds=FLOW, depth=None, limit=
     return {'paths':paths,'frontier':sorted(frontier - paths.keys()),'truncated':bool(frontier - paths.keys())}
 
 
-def manifest_graph(path, selectors=(), sql=False, project_dir=None):
+def manifest_graph(path, selectors=(), sql=False, project_dir=None, git_ref=None):
+    if git_ref and not project_dir: raise ValueError('--git-ref requires --project-dir')
     path = Path(path); content = path.read_bytes(); m = json.loads(content)
     meta = m['metadata']; schema = meta.get('dbt_schema_version','')
     if not schema.endswith('/v12.json'):
@@ -159,10 +160,19 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None):
         if a in scoped and b in scoped:
             g.edge(a,b,c,{'source_kind':'manifest','path':'manifest.json','input_hash':artifact,'locator':b+'.depends_on','extractor':'dbt_manifest'},'observed' if a in resources else 'unresolved')
     # Report native map disagreements instead of assuming parent_map is equivalent.
+    children = {}
+    for a,b,c in links:
+        if c != 'macro_dependency': children.setdefault(a,set()).add(b)
     for k in sorted(scoped & resources.keys()):
+        native_children=m.get('child_map',{}).get(k)
+        if native_children is not None and set(native_children)!=children.get(k,set()):
+            g.coverage[k]['child_map_mismatch']=True
         expected=set((resources[k].get('depends_on') or {}).get('nodes',[])); native=m.get('parent_map',{}).get(k)
         if native is not None and expected != set(native):
             g.coverage[k]['parent_map_mismatch']=True
+    if git_ref:
+        from _internal.structural_quality import bind_git
+        bind_git(g,project_dir,git_ref)
     return g.payload()
 
 
@@ -203,14 +213,18 @@ def compare(a,b):
     if any(a['metadata'].get(k)!=b['metadata'].get(k) for k in ('schema_version','extractor_version','selectors','sqlglot_version','dialect')):
         raise ValueError('incompatible extraction scopes or versions')
     out={}
-    incomplete = any(c['status'] in {'PARSE_OR_EXTRACTION_ERROR','NO_COMPILED_SQL','UNRESOLVED_RESOURCE'} for p in (a,b) for c in p['coverage'])
+    from _internal.structural_quality import coverage_gaps
+    gaps=set(coverage_gaps(a)+coverage_gaps(b))
+    def affected(item):
+        ids=[item['id']] if 'kind' in item and 'src' not in item else [item['src'],item['dst']]
+        return any(k==g or k.startswith(g+'::') for k in ids for g in gaps)
     for kind in ('nodes','edges'):
         x={r['id']:r for r in a[kind]}; y={r['id']:r for r in b[kind]}; changes=[]
         for k in sorted(x.keys()|y.keys()):
             before=x.get(k); after=y.get(k)
-            if before is None: status='UNRESOLVED' if incomplete else 'ADDED'
-            elif after is None: status='UNRESOLVED' if incomplete else 'REMOVED'
-            elif before==after: status='UNRESOLVED' if incomplete else 'UNCHANGED'
+            if before is None: status='UNRESOLVED' if gaps else 'ADDED'
+            elif after is None: status='UNRESOLVED' if gaps else 'REMOVED'
+            elif before==after: status='UNRESOLVED' if affected(before) else 'UNCHANGED'
             elif kind=='nodes' and before['structural_hash']==after['structural_hash']: status='RAW_HASH_CHANGED' # not proof of cosmetic change
             else: status='MODIFIED'
             changes.append({'id':k,'status':status,'before':before,'after':after})
@@ -233,10 +247,13 @@ def variant(p,anchors,label,depth=8,limit=150):
     # Explicit role-to-physical-node mapping; no heuristic version inference.
     if not anchors or len(set(anchors.values()))!=len(anchors): raise ValueError('invalid anchors')
     projection=query(p,list(anchors.values()),'upstream',depth,limit)
-    return {'variant_id':label,'anchors':anchors,'selection_fingerprint':digest([p['snapshot_id'],anchors,depth,limit]),**projection}
+    from _internal.structural_quality import seal_projection
+    return seal_projection({'variant_id':label,'anchors':anchors,'depth':depth,'limit':limit,'selection_fingerprint':digest([p['snapshot_id'],anchors,depth,limit]),**projection})
 
 
 def variant_diff(a,b):
+    from _internal.structural_quality import validate_projection
+    validate_projection(a); validate_projection(b)
     if a.get('truncated') or b.get('truncated'): raise ValueError('variant projection truncated; expand scope')
     if set(a['anchors']) != set(b['anchors']): raise ValueError('roles differ; review alignment')
     an={n['id']:n for n in a['nodes']}; bn={n['id']:n for n in b['nodes']}
@@ -245,13 +262,14 @@ def variant_diff(a,b):
 
 def add_parser(top):
     g=top.add_parser('graph',help='derived structural graph (experimental)'); g.add_argument('--db',default='.semantic-graph/graph.sqlite'); ops=g.add_subparsers(dest='operation',required=True)
-    b=ops.add_parser('build'); b.add_argument('--manifest',required=True); b.add_argument('--select',action='append',default=[]); b.add_argument('--sql',action='store_true'); b.add_argument('--project-dir')
+    b=ops.add_parser('build'); b.add_argument('--manifest',required=True); b.add_argument('--select',action='append',default=[]); b.add_argument('--sql',action='store_true'); b.add_argument('--project-dir'); b.add_argument('--git-ref')
     for name in ('validate','export','query','impact','variant'):
         p=ops.add_parser(name); p.add_argument('snapshot');
         if name in ('query','impact'):
             p.add_argument('nodes',nargs='+'); p.add_argument('--depth',type=int,default=3); p.add_argument('--limit',type=int,default=100)
         if name=='variant': p.add_argument('--label',required=True); p.add_argument('--anchor',action='append',required=True)
         if name=='export': p.add_argument('--output'); p.add_argument('--html',action='store_true')
+        if name=='validate': p.add_argument('--manifest'); p.add_argument('--project-dir')
     d=ops.add_parser('diff'); d.add_argument('before'); d.add_argument('after'); d.add_argument('--output'); d.add_argument('--html',action='store_true')
     v=ops.add_parser('variant-diff'); v.add_argument('before'); v.add_argument('after'); v.add_argument('--output'); v.add_argument('--html',action='store_true')
 
@@ -259,12 +277,16 @@ def add_parser(top):
 def run(args,root):
     path=Path(args.db); store=Store(path if path.is_absolute() else root/path)
     if args.operation=='build':
-        p=manifest_graph(args.manifest,args.select,args.sql,args.project_dir); store.save(p); result={'snapshot_id':p['snapshot_id'],'nodes':len(p['nodes']),'edges':len(p['edges']),'coverage':p['coverage']}
+        p=manifest_graph(args.manifest,args.select,args.sql,args.project_dir,args.git_ref); store.save(p); result={'snapshot_id':p['snapshot_id'],'nodes':len(p['nodes']),'edges':len(p['edges']),'coverage':p['coverage']}
     elif args.operation=='diff': result=compare(store.load(args.before),store.load(args.after))
     elif args.operation=='variant-diff': result=variant_diff(json.loads(Path(args.before).read_text()),json.loads(Path(args.after).read_text()))
     else:
         p=store.load(args.snapshot)
-        if args.operation=='validate': result={'status':'INTEGRITY_OK','snapshot_id':p['snapshot_id'],'coverage':p['coverage']}
+        if args.operation=='validate':
+            if args.manifest:
+                from _internal.structural_quality import regenerate
+                result=regenerate(p,args.manifest,args.project_dir)
+            else: result={'status':'INTEGRITY_OK','snapshot_id':p['snapshot_id'],'coverage':p['coverage']}
         elif args.operation=='export': result=p
         elif args.operation=='variant':
             pairs=[x.split('=',1) for x in args.anchor]; anchors=dict(pairs)

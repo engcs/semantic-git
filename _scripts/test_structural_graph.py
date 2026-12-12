@@ -38,6 +38,42 @@ class StructuralGraphTest(unittest.TestCase):
         for k,value in [('common',1),('v1',2),('v2',3)]:g.node(k,'projection',{'value':value},proof)
         for k in ('v1','v2'):g.edge('common',k,'column_derivation',proof,'resolved')
         p=g.payload();a=variant(p,{'numerator':'v1'},'V1');b=variant(p,{'numerator':'v2'},'V2');self.assertEqual(set(a['paths']),{'v1','common'});self.assertEqual(variant_diff(a,b)['roles'][0]['status'],'MODIFIED')
+    def test_git_scoped_binding_and_regeneration(self):
+        import subprocess
+        from _internal.structural_quality import regenerate
+        def git(*args):
+            return subprocess.check_output(['git','-C',str(self.root),*args]).decode().strip()
+        p=self.fixture();d=self.root/'models';d.mkdir();(d/'a.sql').write_text('select 1 as x');(d/'b.sql').write_text('select x from a')
+        git('init','-q');git('add','models');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture')
+        head=git('rev-parse','HEAD');g=manifest_graph(p,project_dir=self.root,git_ref='HEAD')
+        self.assertEqual(g['metadata']['git_commit'],head);self.assertEqual(g['metadata']['git_verified_sources'],2)
+        self.assertEqual(regenerate(g,p,self.root)['status'],'REGENERATED_IDENTICAL')
+        self.assertRaises(ValueError,regenerate,g,p)
+        (d/'a.sql').write_text('select 1 as x\n');self.assertRaises(ValueError,manifest_graph,p,(),False,self.root,'HEAD')
+        (d/'a.sql').write_text('select 1 as x');(d/'b.sql').write_bytes(b'select x from a\r\n');self.assertRaises(ValueError,manifest_graph,p,(),False,self.root,'HEAD')
+    def test_git_crlf_only(self):
+        import subprocess
+        p=self.fixture();d=self.root/'models';d.mkdir();(d/'a.sql').write_bytes(b'select 1 as x\n');(d/'b.sql').write_bytes(b'select x from a\n')
+        def git(*args): subprocess.run(['git','-C',str(self.root),*args],check=True,capture_output=True)
+        git('init','-q');git('config','core.autocrlf','false');git('add','models');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture')
+        (d/'a.sql').write_bytes(b'select 1 as x\r\n')
+        g=manifest_graph(p,project_dir=self.root,git_ref='HEAD')
+        e=next(e for e in g['evidence'] if e['source_kind']=='git_blob' and e['subject_id']==self.a)
+        self.assertEqual(e['match'],'CRLF_LF');self.assertNotEqual(e['input_hash'],e['checkout_hash'])
+    def test_regeneration_detects_manifest_drift(self):
+        from _internal.structural_quality import regenerate
+        p=self.fixture();g=manifest_graph(p);self.assertEqual(regenerate(g,p)['status'],'REGENERATED_IDENTICAL')
+        self.fixture('select 2 as x');self.assertRaises(ValueError,regenerate,g,p)
+    def test_partial_coverage_is_local_for_present_nodes(self):
+        p=manifest_graph(self.fixture(broken=True));d=compare(p,p)
+        self.assertEqual(next(n['status'] for n in d['nodes'] if n['id']==self.b),'UNCHANGED')
+        self.assertEqual(next(n['status'] for n in d['nodes'] if n['id']=='source.p.absent'),'UNRESOLVED')
+    def test_native_child_map_disagreement(self):
+        p=self.fixture();m=json.loads(p.read_text());m['child_map']={self.a:[]};p.write_text(json.dumps(m))
+        g=manifest_graph(p);self.assertTrue(next(c for c in g['coverage'] if c['id']==self.a)['child_map_mismatch'])
+    def test_projection_tamper(self):
+        p=manifest_graph(self.fixture());a=variant(p,{'root':self.a},'V1');b=copy.deepcopy(a);b['nodes'][0]['properties']['name']='invented'
+        self.assertRaises(ValueError,variant_diff,a,b)
     def test_sqlglot_optional(self):
         try: import sqlglot
         except ImportError: self.skipTest('SQLGlot unavailable')

@@ -277,6 +277,7 @@ function renderPilot() {
   impact.replaceChildren();
   if (payload.pilot?.witnesses?.length) {
     add(examples, 'h2', 'Casos verificados');
+    if (payload.pilot.case_context) add(examples, 'p', payload.pilot.case_context);
     add(examples, 'p', payload.pilot.note, 'muted');
     const cases = detail(examples, 'Ver ' + payload.pilot.witnesses.length + ' cenários', 'group');
     for (const [name, a, b, c, d] of payload.pilot.witnesses) {
@@ -285,7 +286,12 @@ function renderPilot() {
       const values = add(row, 'dl');
       for (const side of activeSides()) {
         add(values, 'dt', sideLabels[side]);
-        add(values, 'dd', side === 'before' ? a + ' executado · ' + b + ' programado' : c + ' executado · ' + d + ' programado');
+        const [executed, planned] = side === 'before' ? [a, b] : [c, d];
+        const description = payload.pilot.result_labels
+          ? (executed ? 'Conta como executado' : 'Fora de executado') + ' · ' +
+            (planned ? 'Conta como programado' : 'Fora de programado')
+          : executed + ' executado · ' + planned + ' programado';
+        add(values, 'dd', description);
       }
     }
     add(cases, 'p', payload.pilot.summary, 'muted');

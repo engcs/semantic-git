@@ -1,5 +1,5 @@
 change: CHANGE-026
-status: IN_PROGRESS
+status: RECONCILED
 approved_semantic_commit: 1768aa041b7fc8e22bd996f82c44b1debd832269
 approval_scope:
   - _changes/CHANGE-026.md
@@ -68,3 +68,9 @@ A seção 23.4 de SEMANTIC_GIT.md define a convenção, e AGENTS.md orienta os a
 Os testes passam pela validação canônica e pelo publicador oficial. Verificam bytes inválidos, leitura com BOM UTF-8, conteúdo em português no Markdown e no PDF e preservação do identificador R-001. A suíte executou 76 testes aprovados, sem skips, com SQLGlot 28.10.1, ReportLab 4.4.9 e pdftotext. A validação do repositório retornou PASS.
 
 O Semantic Diff aprovado permanece intacto. O trabalho ficou restrito à especificação, às instruções operacionais, aos testes de publicação e a esta CHANGE. O exemplo é sintético. Estado IN_PROGRESS até concluir a revisão humana de leitura.
+
+## Reconciliação
+
+O responsável aprovou a revisão de leitura apresentada no fechamento da implementação. O aceite foi registrado como revisão humana qualitativa, sem atribuir ao leitor uma resposta individual ao exercício. A equivalência das duas redações foi conferida para os quatro casos sintéticos documentados.
+
+O contrato aprovado em 1768aa0 permanece intacto. A suíte integral confirmou 76 testes aprovados. A validação estrutural retornou PASS. A convenção é uma alteração de protocolo e não introduz entidades R/D/O em namespaces de negócio. Estado RECONCILED.

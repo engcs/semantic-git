@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 
@@ -137,6 +137,7 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None, git_ref=None
         parser_version=sqlglot.__version__
     g=Graph({'schema_version':1,'extractor_version':VERSION,'artifact_sha256':artifact,'project_key':meta.get('project_name'),'manifest_schema':schema,'dbt_version':meta.get('dbt_version'),'dialect':dialect,'source_identity':'manifest_artifact','selectors':sorted(set(selectors)),'sqlglot_version':parser_version})
     g.metadata.update({'resource_inventory':sorted(resources),'scope_roots':roots})
+    sql_exports, pending_columns = {}, []
     for k in sorted(scoped):
         v=resources.get(k); loc={'source_kind':'manifest','path':'manifest.json','input_hash':artifact,'locator':k,'extractor':'dbt_manifest'}
         if v is None:
@@ -158,7 +159,7 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None, git_ref=None
                 try:
                     from _internal.structural_sql import extract_sql
                     fragment = Graph({})
-                    extract_sql(fragment,k,compiled,dialect,artifact,original)
+                    exported, pending = extract_sql(fragment,k,compiled,dialect,artifact,original)
                     status='PARSED_PARTIAL_LINEAGE'
                 except Exception as exc:
                     # Publish SQL observations only after the entire artifact is extracted.
@@ -166,8 +167,14 @@ def manifest_graph(path, selectors=(), sql=False, project_dir=None, git_ref=None
                 g.nodes.update(fragment.nodes)
                 g.edges.update(fragment.edges)
                 g.evidence.update(fragment.evidence)
+                if exported is not None and v.get('resource_type') == 'model':
+                    sql_exports[k] = exported
+                pending_columns.extend(pending)
             else: status='NO_COMPILED_SQL'
         g.coverage[k]={'id':k,'status':status,'source_check':source_check}
+    if pending_columns:
+        from _internal.structural_sql import link_model_columns
+        link_model_columns(g, resources, sql_exports, pending_columns, dialect)
     for a,b,c in sorted(set(links)):
         if a in scoped and b in scoped:
             g.edge(a,b,c,{'source_kind':'manifest','path':'manifest.json','input_hash':artifact,'locator':b+'.depends_on','extractor':'dbt_manifest'},'observed' if a in resources else 'unresolved')

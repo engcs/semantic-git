@@ -1,77 +1,237 @@
-"""Optional SQLGlot adapter; compiled SQL only, conservative local lineage."""
+"""Optional adapter for compiled SQL and conservatively resolved column lineage."""
 from __future__ import annotations
 
-from sqlglot import exp, parse
+from collections import defaultdict
+
+from sqlglot import Dialect, exp, parse, parse_one
+from sqlglot.errors import SqlglotError
 from sqlglot.optimizer.scope import Scope, traverse_scope
 
 
-def extract_sql(g, model, sql, dialect, artifact, original):
+def ast_path(expression):
+    parts = []
+    while expression.parent is not None:
+        part = str(expression.arg_key)
+        if expression.index is not None:
+            part += f'[{expression.index}]'
+        parts.append(part)
+        expression = expression.parent
+    return '/'.join(reversed(parts)) or 'root'
+
+
+def identifier_key(dialect, expression):
+    if isinstance(expression, exp.Identifier):
+        return dialect.normalize_identifier(expression.copy()).name
+    return None
+
+
+def table_key(dialect, table):
+    parts = tuple(identifier_key(dialect, part) for part in table.parts)
+    if len(parts) == 3 and all(parts) and not set(table.args) - {'this', 'db', 'catalog', 'alias'}:
+        return parts
+    return None
+
+
+def add_unresolved(graph, target, source, reason):
+    ref = target + '::unresolved:' + source['locator'].split('.compiled_code:', 1)[1]
+    graph.node(ref, 'unresolved_column', {
+        'expression': source['rendered_expression'], 'reason': reason,
+    }, source)
+    graph.edge(ref, target, 'column_derivation', source, 'unresolved')
+
+
+def link_model_columns(graph, resources, exports, pending, dialect):
+    parser_dialect = Dialect.get_or_raise(dialect)
+    relations = defaultdict(list)
+    for model in exports:
+        relation = resources[model].get('relation_name')
+        if not relation:
+            continue
+        try:
+            table = parse_one(relation, read=dialect, into=exp.Table)
+        except SqlglotError:
+            continue
+        key = table_key(parser_dialect, table)
+        if key is not None:
+            relations[key].append(model)
+
+    for consumer, target, relation, column, evidence in pending:
+        parents = set((resources[consumer].get('depends_on') or {}).get('nodes', []))
+        candidates = [model for model in relations[relation] if model in parents]
+        columns = exports[candidates[0]].get(column, []) if len(candidates) == 1 else []
+        if len(columns) == 1:
+            graph.edge(columns[0], target, 'column_derivation', evidence, 'resolved')
+            graph.edge(columns[0], target, 'column_derivation', {
+                'source_kind': 'manifest', 'path': 'manifest.json',
+                'input_hash': evidence['input_hash'], 'extractor': 'dbt_manifest',
+                'locator': consumer + '.depends_on.nodes',
+                'producer_relation_locator': candidates[0] + '.relation_name',
+            }, 'resolved')
+        else:
+            add_unresolved(graph, target, evidence, 'MODEL_COLUMN_IDENTITY_UNPROVEN')
+
+
+def extract_sql(graph, model, sql, dialect, artifact, original):
     from _internal.structural_graph import raw_hash
-    # The source is the compiled SQL field, never raw source line numbers.
-    sql_hash=raw_hash(sql.encode())
-    def proof(locator,expression=None):
-        p={'source_kind':'compiled_sql','path':'manifest.json','input_hash':artifact,'sql_hash':sql_hash,'locator':model+'.compiled_code:'+locator,'extractor':'sqlglot','original_file_path':original}
-        if expression is not None: p['rendered_expression']=expression.sql(dialect=dialect)
-        return p
-    def path(e):
-        parts=[]
-        while e.parent is not None:
-            parts.append(str(e.arg_key)+('['+str(e.index)+']' if e.index is not None else ''))
-            e=e.parent
-        return '/'.join(reversed(parts)) or 'root'
+
+    sql_hash = raw_hash(sql.encode())
+    parser_dialect = Dialect.get_or_raise(dialect)
     statements = [(index, statement) for index, statement in enumerate(parse(sql, read=dialect))
                   if statement is not None and not isinstance(statement, exp.Semicolon)]
     if not statements or any(next(statement.find_all(exp.Command), None) is not None
                              for _, statement in statements):
         raise ValueError('compiled SQL has no supported AST or contains an opaque command')
+
+    def identifier(expression):
+        return identifier_key(parser_dialect, expression)
+
+    pending = []
+    exported = None
     for number, statement in statements:
-        prefix=f'{model}::stmt:{number}'
-        def make(key,kind,e,parent,properties=None):
-            loc=f'{number}/{path(e)}'; p=proof(loc,e)
-            props={'expression':e.sql(dialect=dialect),**(properties or {})}
-            g.node(key,kind,props,p)
-            g.edge(parent,key,'contains',p)
+        prefix = f'{model}::stmt:{number}'
+
+        def proof(expression):
+            return {
+                'source_kind': 'compiled_sql', 'path': 'manifest.json', 'input_hash': artifact,
+                'sql_hash': sql_hash, 'locator': f'{model}.compiled_code:{number}/{ast_path(expression)}',
+                'extractor': 'sqlglot', 'original_file_path': original,
+                'rendered_expression': expression.sql(dialect=dialect),
+            }
+
+        def make(key, kind, expression, parent, **properties):
+            source = proof(expression)
+            graph.node(key, kind, {'expression': source['rendered_expression'], **properties}, source)
+            graph.edge(parent, key, 'contains', source)
             return key
-        make(prefix,'statement',statement,model)
-        scopes=traverse_scope(statement); output={}; scope_ids={}; select_items=[]
+
+        make(prefix, 'statement', statement, model)
+        scopes = traverse_scope(statement)
+        scope_ids = {id(scope): prefix + '::scope:' + ast_path(scope.expression) for scope in scopes}
+        scope_expressions = {id(scope.expression) for scope in scopes}
+        outputs = {}
         for scope in scopes:
-            e=scope.expression
-            scope_id=prefix+'::scope:'+path(e)
-            scope_ids[id(scope)]=scope_id
-            parent=e.parent
-            name=parent.alias_or_name if isinstance(parent,exp.CTE) else ''
-            make(scope_id,'cte' if name else 'scope',e,prefix,{'name':name})
-            if not isinstance(e,exp.Select): continue
-            outputs={}
-            for i,item in enumerate(e.expressions):
-                alias=item.alias_or_name or '#'+str(i)
-                key=scope_id+'::projection:'+alias.upper()+':'+str(i)
-                expr=item.this if isinstance(item,exp.Alias) else item
-                make(key,'projection',expr,scope_id,{'alias':alias,'scope':name})
-                outputs.setdefault(alias.upper(),[]).append(key)
-                select_items.append((scope,key,expr))
-                for subtype,cls in [('case',exp.Case),('window',exp.Window),('aggregate',exp.AggFunc)]:
-                    for j,op in enumerate(expr.find_all(cls)):
-                        make(key+'::'+subtype+':'+str(j),subtype,op,key)
-            output[id(scope)]=outputs
-            for kind in ('where','having','qualify','group'):
-                part=e.args.get(kind)
-                if part is not None: make(scope_id+'::'+kind,kind,part,scope_id)
-            for i,join in enumerate(e.args.get('joins') or []):
-                make(scope_id+'::join:'+str(i),'join',join,scope_id)
-        # Resolve a column only to a unique explicit projection in a visible CTE.
-        # Wildcards, physical tables, lateral/subquery scopes and ambiguous aliases remain unresolved.
-        for scope,key,expr in select_items:
-            sources=scope.sources
-            for j,col in enumerate(expr.find_all(exp.Column)):
-                if col.find_ancestor(exp.Select) is not scope.expression: continue
-                candidates=[]; sources_to_check=[sources.get(col.table)] if col.table else list(sources.values()) if len(sources)==1 else []
-                for source in sources_to_check:
-                    if isinstance(source,Scope): candidates.extend(output.get(id(source),{}).get(col.name.upper(),[]))
-                p=proof(f'{number}/{path(col)}',col)
-                if len(candidates)==1:
-                    g.edge(candidates[0],key,'column_derivation',p,'resolved')
+            expression = scope.expression
+            scope_id = scope_ids[id(scope)]
+            parent = expression.parent
+            name = parent.alias_or_name if isinstance(parent, exp.CTE) else ''
+            kind = 'cte' if name else 'subquery' if scope.is_subquery or scope.is_derived_table else 'scope'
+            make(scope_id, kind, expression, scope_ids.get(id(scope.parent), prefix), name=name)
+            if not isinstance(expression, exp.Select):
+                continue
+
+            sources = {}
+            for _, (reference, source) in scope.selected_sources.items():
+                table_alias = reference.args.get('alias')
+                source_name = table_alias.this if table_alias else reference.this
+                if isinstance(reference.parent, exp.Subquery) and reference.parent.args.get('alias'):
+                    source_name = reference.parent.args['alias'].this
+                name_key = identifier(source_name)
+                sources.setdefault(name_key, []).append(source)
+
+            def local_parts(item):
+                return item.walk(prune=lambda part: part is not item and id(part) in scope_expressions)
+
+            def references(key, item):
+                for column in local_parts(item):
+                    if not isinstance(column, exp.Column) or column.is_star:
+                        continue
+                    qualifier = identifier(column.args.get('table'))
+                    visible = sources.get(qualifier, []) if qualifier is not None else [
+                        source for group in sources.values() for source in group
+                    ]
+                    # Unqualified references in multisource and correlated scopes stay unresolved.
+                    candidates = []
+                    if (len(visible) == 1 and isinstance(visible[0], Scope)
+                            and not (qualifier is None and scope.can_be_correlated)
+                            and not column.db and not column.catalog):
+                        columns = outputs.get(id(visible[0]))
+                        if columns is not None:
+                            candidates = columns.get(identifier(column.this), [])
+                    evidence = proof(column)
+                    if len(candidates) == 1:
+                        graph.edge(candidates[0], key, 'column_derivation', evidence, 'resolved')
+                        continue
+                    source = visible[0] if len(visible) == 1 else None
+                    relation = table_key(parser_dialect, source) if isinstance(source, exp.Table) else None
+                    if relation and not scope.can_be_correlated and not column.db and not column.catalog:
+                        pending.append((model, key, relation, identifier(column.this), evidence))
+                    else:
+                        add_unresolved(graph, key, evidence, 'AMBIGUOUS_OR_UNKNOWN_COLUMN')
+
+            def operations(key, item):
+                kinds = ((exp.Case, 'case'), (exp.Window, 'window'), (exp.AggFunc, 'aggregate'),
+                         (exp.Binary, 'formula'), (exp.Neg, 'formula'))
+                for part in local_parts(item):
+                    for cls, kind in kinds:
+                        if isinstance(part, cls):
+                            op = make(key + '::' + kind + ':' + ast_path(part), kind, part, key)
+                            references(op, part)
+                            break
+
+            columns = defaultdict(list)
+            complete = True
+            for index, item in enumerate(expression.expressions):
+                alias = item.alias_or_name or f'#{index}'
+                projection = item.this if isinstance(item, exp.Alias) else item
+                key = scope_id + f'::projection:{alias}:{index}'
+                if item.is_star:
+                    make(key, 'wildcard', item, scope_id, alias=alias)
+                    qualifier = identifier(item.args.get('table'))
+                    visible = sources.get(qualifier, []) if qualifier is not None else [
+                        source for group in sources.values() for source in group
+                    ]
+                    star = item.this if isinstance(item, exp.Column) else item
+                    source = visible[0] if len(visible) == 1 else None
+                    expanded = outputs.get(id(source))
+                    if expanded is None or any(star.args.values()) or scope.outer_columns:
+                        add_unresolved(graph, key, proof(item), 'WILDCARD_SCHEMA_UNPROVEN')
+                        complete = False
+                    else:
+                        for name_key, candidates in expanded.items():
+                            for ordinal, candidate in enumerate(candidates):
+                                output = make(
+                                    key + f'::column:{name_key}:{ordinal}', 'wildcard_column',
+                                    item, key, alias=name_key,
+                                )
+                                graph.edge(candidate, output, 'column_derivation', proof(item), 'resolved')
+                                columns[name_key].append(output)
+                    continue
+                make(key, 'projection', projection, scope_id, alias=alias)
+                alias_node = item.args.get('alias') if isinstance(item, exp.Alias) else (
+                    item.this if isinstance(item, exp.Column) else None
+                )
+                if scope.outer_columns:
+                    # Scope stores bare strings and loses quoting. Read the original AST instead.
+                    alias_parent = expression.parent
+                    alias_list = alias_parent.args.get('alias') if alias_parent is not None else None
+                    declared = alias_list.args.get('columns', []) if alias_list else []
+                    if index < len(declared):
+                        alias_node = declared[index]
+                    elif not declared:
+                        alias_node = None
+                name_key = identifier(alias_node)
+                if name_key is None:
+                    complete = False
                 else:
-                    ref=key+'::unresolved-column:'+str(j)
-                    g.node(ref,'unresolved_column',{'expression':col.sql(dialect=dialect)},p)
-                    g.edge(ref,key,'column_derivation',p,'unresolved')
+                    columns[name_key].append(key)
+                references(key, projection)
+                operations(key, projection)
+            if complete:
+                outputs[id(scope)] = columns
+                if expression is statement and len(statements) == 1:
+                    exported = columns
+
+            for kind in ('where', 'having', 'qualify', 'group'):
+                part = expression.args.get(kind)
+                if part is not None:
+                    key = make(scope_id + '::' + kind, kind, part, scope_id)
+                    references(key, part)
+                    operations(key, part)
+            for index, join in enumerate(expression.args.get('joins') or []):
+                key = make(f'{scope_id}::join:{index}', 'join', join, scope_id)
+                predicate = join.args.get('on')
+                if predicate is not None:
+                    condition = make(key + '::on', 'join_predicate', predicate, key)
+                    references(condition, predicate)
+                    operations(condition, predicate)
+    return exported, pending

@@ -130,6 +130,69 @@ class StructuralGraphTest(unittest.TestCase):
                 self.assertTrue(record['diagnostic'])
                 self.assertFalse(any(node['id'].startswith(self.a + '::') for node in graph['nodes']))
 
+    def test_sql_scope_operations_and_conservative_lineage(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        sql = """
+            with a as (select 1 as x, 2 as "x"), b as (select 3 as x)
+            select case when a.x > a."x" then sum(a.x) over () else 0 end as total
+            from a join b on a.x = b.x
+            where x > 0 qualify total > 0
+        """
+        graph = manifest_graph(self.fixture(sql), sql=True)
+        self.assertEqual(graph, manifest_graph(self.fixture(sql), sql=True))
+        nodes = {node['id']: node for node in graph['nodes']}
+        self.assertTrue({'cte', 'case', 'aggregate', 'window', 'join_predicate', 'where',
+                         'qualify'} <= {node['kind'] for node in nodes.values()})
+        refs = [edge for edge in graph['edges'] if edge['kind'] == 'column_derivation']
+        case_sources = {nodes[edge['src']]['properties'].get('alias') for edge in refs
+                        if nodes[edge['dst']]['kind'] == 'case'}
+        self.assertEqual(case_sources, {'x'})  # Two distinct physical outputs.
+        self.assertEqual(len({edge['src'] for edge in refs if nodes[edge['dst']]['kind'] == 'case'}), 2)
+        self.assertTrue(any(edge['resolution'] == 'unresolved' for edge in refs
+                            if nodes[edge['dst']]['kind'] == 'where'))
+        self.assertTrue(all('compiled_code:' in row['locator'] for row in graph['evidence']
+                            if row['source_kind'] == 'compiled_sql'))
+
+    def test_sql_wildcard_and_column_alias_lists(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        sql = 'with a(y) as (select 1 as x), b as (select a.* from a) select b.y from b'
+        graph = manifest_graph(self.fixture(sql), sql=True)
+        self.assertTrue(any(node['kind'] == 'wildcard' for node in graph['nodes']))
+        nodes = {node['id']: node for node in graph['nodes']}
+        output = next(node['id'] for node in nodes.values()
+                      if node['kind'] == 'projection' and '::scope:root' in node['id']
+                      and node['id'].startswith(self.a + '::'))
+        lineage = query(graph, [output])['paths']
+        self.assertEqual({nodes[node]['kind'] for node in lineage}, {'projection', 'wildcard_column'})
+        self.assertTrue(any(nodes[node]['properties'].get('alias') == 'x' for node in lineage))
+
+    def test_sql_cross_model_lineage_requires_declared_fully_qualified_identity(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        fixture = self.fixture()
+        manifest = json.loads(fixture.read_text())
+        manifest['nodes'][self.a]['relation_name'] = 'DB.SCHEMA.A'
+        consumer = manifest['nodes'][self.b]
+        consumer['compiled_code'] = 'select source.x as y from DB.SCHEMA.A as source'
+        for parents in ([self.a], []):
+            consumer['depends_on']['nodes'] = parents
+            fixture.write_text(json.dumps(manifest))
+            graph = manifest_graph(fixture, sql=True)
+            links = [edge for edge in graph['edges'] if edge['kind'] == 'column_derivation'
+                     and edge['dst'].startswith(self.b + '::')]
+            self.assertEqual(len(links), 1)
+            self.assertEqual(links[0]['resolution'], 'resolved' if parents else 'unresolved')
+            if parents:
+                self.assertTrue(links[0]['src'].startswith(self.a + '::'))
+
     def test_html_escapes_source(self):
         from _internal.structural_view import render
         result=render({'nodes':[{'kind':'model','id':'a','properties':{'name':'</script><script>alert(1)</script>'}}],'edges':[]})

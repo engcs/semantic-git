@@ -23,6 +23,7 @@ import build_publication as publication
 import compile_semantic_context as compiled
 import semantic_index as index
 import validate_structure as structure
+from _internal import structural_graph as graph
 
 
 CAPABILITIES = [
@@ -35,6 +36,7 @@ CAPABILITIES = [
     {"route": "semantic-git://compiled/build", "kind": "command", "cli": "compiled build"},
     {"route": "semantic-git://compiled/validate", "kind": "command", "cli": "compiled validate"},
     {"route": "semantic-git://compiled/publication", "kind": "command", "cli": "compiled publication"},
+    *[{"route": f"semantic-git://graph/{op}", "kind": "command", "cli": f"graph {op}"} for op in ("build", "validate", "query", "impact", "diff", "export", "variant", "variant-diff")],
     {"route": "semantic-git://skills/extraction", "kind": "skill", "implementation": ".opencode/skills/semantic-extraction/SKILL.md"},
     {"route": "semantic-git://skills/reconstruction", "kind": "skill", "implementation": ".opencode/skills/semantic-reconstruction/SKILL.md"},
     {"route": "semantic-git://skills/conceptual-review", "kind": "skill", "implementation": ".opencode/skills/semantic-conceptual-review/SKILL.md"},
@@ -155,6 +157,7 @@ def emit_capabilities(as_json: bool) -> int:
     print("├── publication/{build,status}")
     print("├── index/{build,validate,query}")
     print("├── compiled/{build,validate,publication}")
+    print("├── graph/{build,validate,query,impact,diff,export,variant,variant-diff}")
     print("└── skills/{extraction,reconstruction,conceptual-review,mathematical-review,memory}")
     return 0
 
@@ -220,6 +223,7 @@ def parser() -> argparse.ArgumentParser:
     compiled_publication.add_argument("--compiled", help="optional compiled.ai.md path")
     compiled_publication.add_argument("--output", help="optional publication output path; default: stdout")
 
+    graph.add_parser(top)
     return p
 
 
@@ -228,6 +232,11 @@ def run(args: argparse.Namespace) -> int:
         return emit_capabilities(args.json)
 
     root = repository_root(args.root)
+    if args.area == "graph":
+        try:
+            return graph.run(args, root)
+        except (ValueError, KeyError, ImportError, OSError) as error:
+            raise CliError(f"structural graph: {error}") from error
     spec = root / "SEMANTIC_GIT.md"
     install_internal_validation(root)
 

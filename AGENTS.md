@@ -288,3 +288,7 @@ Exemplo genérico:
 python _scripts\build_publication.py build --root "path\to\namespace" --spec "path\to\SEMANTIC_GIT.md" --pdf --json
 python _scripts\build_publication.py status --root "path\to\namespace" --spec "path\to\SEMANTIC_GIT.md" --json
 ```
+
+## Structural Graph
+
+Consulte a seção 34 de SEMANTIC_GIT.md. Para investigação física, prefira o menor subgrafo suficiente, com snapshot e cobertura verificáveis. Use a CLI canônica para build, validate, query, impact, diff, export e projeções de variantes. Reabra os locators originais antes de afirmar mudanças de significado. Não confunda grafo parcial com completude, nem artefato dbt com commit comprovado. Não execute SQL ou publique fontes externas sem autorização. FINDINGS e R/D/O continuam sujeitos ao protocolo existente.

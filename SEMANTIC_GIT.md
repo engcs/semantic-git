@@ -4261,4 +4261,28 @@ São invariantes adicionais:
 
 ---
 
+## 34. Structural Graph — representação física derivada
+
+Structural Graph é uma capacidade opcional de investigação física, independente do índice semântico da seção 33. Sua materialização é derivada, não autoritativa e reconstruível. Não cria uma quarta dimensão do AS-IS, não substitui Git, FINDINGS, R/D/O ou Semantic Diff, e não aprova nem promove descobertas.
+
+### 34.1. Identidade, proveniência e cobertura
+
+Cada snapshot identifica a origem física (commit comprovado quando disponível, ou artefato com hash), projeto, configuração, schema, versão dos extratores e fingerprint. Não presumir que um manifest pertença a um commit. Variantes de comportamento podem coexistir no mesmo snapshot; suas projeções usam papéis explicitamente alinhados e evidenciados, preservando IDs físicos.
+
+Nós e relações são tipados, com identidade estável no escopo em que ela é demonstrável. Toda observação possui origem, método e localizador. Relações não resolvidas ou não suportadas são explícitas. A cobertura deve registrar candidatos, exclusões e falhas; ausência de observação não comprova ausência física. A extração privilegia metadados nativos e parsers determinísticos. SQL dinâmico, macros e dependências externas sem prova permanecem limites. Nenhuma interpretação da IA constitui evidência estrutural.
+
+### 34.2. Comparação e consumo
+
+Structural Diff compara representações físicas compatíveis, com valores antes/depois e evidências. Alterações de dependências, operações ou expressões podem indicar impactos potenciais, não certeza de efeitos em resultados. Correspondência ambígua é REVIEW, não rename presumido. A consulta retorna recorte, direção, tipos de relação, caminhos e fronteiras de cobertura. Projeções de variantes não confundem identidade lógica da comparação com identidade física dos símbolos.
+
+A análise comportamental reabre a evidência e testa cenários, preferencialmente com witnesses controlados ou ambiente autorizado. Somente a governança regular permite alterar significado aprovado. Nenhuma alteração de grafo escreve automaticamente em FINDINGS ou R/D/O. A memória retém apenas o que satisfaz a seção 32. A explicação humana e a visualização são projeções não normativas; não substituem o delta canônico da seção 9.
+
+### 34.3. Operação e segurança
+
+A implementação inicial utiliza SQLite local e intercâmbio JSON canônico, com adaptador dbt e extração SQL opcional. Cache, exportações e HTML são reconstruíveis e devem permanecer fora de artefatos semânticos autoritativos; implementações corporativas, dados, credenciais e evidências privadas não devem ser publicadas automaticamente. A integridade do snapshot não equivale a completude de extração nem a equivalência semântica. Não executar SQL nem acessar produção por efeito da extração estrutural.
+
+O Structural Graph deve ser validado por fixtures determinísticas, regeneração, comparação de versões e investigação real com limites declarados. A ausência de um grafo não bloqueia o funcionamento normativo do Semantic Git. A interface de implementação é subordinada a esta especificação; consulte o guia explicativo do recurso para cobertura efetiva e comandos.
+
+---
+
 # Fim da especificação Semantic Git v1.5 Standalone

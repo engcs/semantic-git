@@ -480,3 +480,7 @@ Before completion:
 - contradictions and unsupported claims are distinct;
 - no chain-of-thought or investigation transcript was persisted;
 - R/D/O remains the only authoritative semantic contract.
+
+## Structural Graph as optional evidence router
+
+When comparing implementations or coexisting behavioral variants, use the derived structural graph when available (SEMANTIC_GIT.md §34; docs/STRUCTURAL_GRAPH.md). Identify the actual physical snapshot and explicit variant anchors. Inspect coverage, follow the bounded dependency paths and reopen the original evidence. Do not infer behavior from matching hashes, treat potential impact as observed impact, or declare completeness after partial parsing. No graph observation directly changes R/D/O or FINDINGS; apply the existing governance and memory rules. If the graph is unavailable or insufficient, investigate the sources directly.

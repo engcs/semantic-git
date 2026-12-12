@@ -100,7 +100,9 @@ def extract_sql(graph, model, sql, dialect, artifact, original):
 
         def make(key, kind, expression, parent, **properties):
             source = proof(expression)
-            graph.node(key, kind, {'expression': source['rendered_expression'], **properties}, source)
+            normalized = expression.sql(dialect=dialect, comments=False)
+            graph.node(key, kind, {'expression': normalized, **properties}, source,
+                       source['rendered_expression'])
             graph.edge(parent, key, 'contains', source)
             return key
 

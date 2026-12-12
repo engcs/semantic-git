@@ -208,6 +208,11 @@ class StructuralGraphTest(unittest.TestCase):
                        if row['id'] == self.a + '::stmt:0')
             self.assertEqual(row['sql_ast']['classification'], classification)
             self.assertEqual(bool(row['sql_ast']['edits']), classification == 'STRUCTURAL')
+            if classification == 'COSMETIC':
+                self.assertFalse(any(item['status'] == 'MODIFIED'
+                                     for item in compare(baseline, new)['nodes']
+                                     if item['id'].startswith(self.a + '::')))
+
 
     def test_partial_static_dbt_fallback_and_regeneration(self):
         try:
@@ -245,6 +250,20 @@ class StructuralGraphTest(unittest.TestCase):
         before = variant(snapshot, {'numerator': 'v1'}, 'V1')
         after = variant(snapshot, {'numerator': 'v2'}, 'V2')
         self.assertEqual(variant_diff(before, after)['roles'][0]['status'], 'UNCHANGED')
+
+    def test_sql_diff_traces_unchanged_consumer_expression(self):
+        try:
+            import sqlglot
+        except ImportError:
+            self.skipTest('SQLGlot unavailable')
+        graphs = [manifest_graph(self.fixture(f'with a as (select {n} as x) select x + 1 as y from a'),
+                                 sql=True) for n in (1, 2)]
+        delta = compare(*graphs)
+        impacted = delta['potential_column_impact']['after']
+        consumer = next(row for row in delta['nodes'] if row['id'].endswith('::projection:y:0'))
+        self.assertEqual(consumer['status'], 'UNCHANGED')
+        self.assertEqual(impacted[consumer['id']][-1], consumer['id'])
+        self.assertTrue(impacted[consumer['id']][0].endswith('::projection:x:0'))
 
     def test_html_escapes_source(self):
         from _internal.structural_view import render

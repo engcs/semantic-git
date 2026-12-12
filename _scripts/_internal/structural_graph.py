@@ -8,7 +8,7 @@ import sys
 from collections import deque
 from pathlib import Path
 
-VERSION = '0.5.0'
+VERSION = '0.5.1'
 FLOW = {'feeds', 'column_derivation', 'macro_dependency', 'test_dependency', 'exposure_dependency'}
 SECTIONS = ('nodes', 'sources', 'macros', 'exposures', 'metrics', 'semantic_models', 'saved_queries', 'unit_tests')
 
@@ -268,9 +268,13 @@ def compare(a,b):
             elif after is None:
                 status,reason=absence(before,inventory_b,scope_b,kind); status=status or 'REMOVED'
             elif before==after: status='UNRESOLVED' if affected(before) else 'UNCHANGED'
-            elif kind=='nodes' and before['structural_hash']==after['structural_hash']: status='RAW_HASH_CHANGED' # not proof of cosmetic change
+            elif kind == 'nodes' and before['structural_hash'] == after['structural_hash']:
+                normalized_sql = '::stmt:' in k and a['metadata'].get('sqlglot_version')
+                status = 'COSMETIC' if normalized_sql else 'RAW_HASH_CHANGED'
             else: status='MODIFIED'
             change = {'id':k,'status':status,'reason':reason,'before':before,'after':after}
+            if kind == 'nodes' and status == 'COSMETIC' and before['kind'] == 'statement':
+                change['sql_ast'] = {'classification': 'COSMETIC', 'edits': []}
             if (kind == 'nodes' and status == 'MODIFIED' and before['kind'] == after['kind'] == 'statement'
                     and not affected(before)):
                 try:
@@ -286,6 +290,24 @@ def compare(a,b):
                     change['status'] = 'COSMETIC'
             changes.append(change)
         out[kind]=changes
+    # Trace structural changes through observed dependencies in each physical snapshot.
+    roots = {
+        'before': set(), 'after': set(),
+    }
+    for item in out['nodes']:
+        if item['status'] not in {'ADDED', 'REMOVED', 'MODIFIED'}:
+            continue
+        for side in roots:
+            node = item[side]
+            if node and node['kind'] in {'projection', 'wildcard_column'}:
+                roots[side].add(node['id'])
+    out['potential_column_impact'] = {}
+    for side, snapshot in (('before', a), ('after', b)):
+        paths = closure(roots[side], snapshot['edges'], kinds={'column_derivation'})['paths']
+        out['potential_column_impact'][side] = {
+            node: path for node, path in paths.items() if node not in roots[side]
+        }
+
     # Missing/failed extraction prevents completeness claims.
     out.update({'before':a['snapshot_id'],'after':b['snapshot_id'],'coverage_before':a['coverage'],'coverage_after':b['coverage'],'evidence_before':a['evidence'],'evidence_after':b['evidence'],'claim':'structural observation only; absent nodes may be extraction gaps, not proven removal'})
     return out
